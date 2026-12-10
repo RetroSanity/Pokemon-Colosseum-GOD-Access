@@ -1,0 +1,1122 @@
+{
+ "pages": [
+  {
+   "msg": 20829,
+   "page": 1,
+   "text": "The view looks down from the diner's ramp. Two men have come out and stand by a green, army-style truck parked below, with you just beside them. One wears an orange vest and goggles; the other has spiky blond hair. In the truck's open back lies a big brown sack, tied shut."
+  },
+  {
+   "msg": 20806,
+   "page": 2,
+   "after": "The two men climb into the front of the truck, the sack still in the back, and drive away. You are left at the foot of the ramp."
+  },
+  {
+   "msg": 20792,
+   "page": 1,
+   "text": "As you come down the diner's wooden ramp, someone calls out from behind you."
+  },
+  {
+   "msg": 20795,
+   "page": 1,
+   "text": "A wiry young man runs up to you: spiky pink hair, a short cropped top, blue jeans and red boots."
+  },
+  {
+   "msg": 20801,
+   "page": 1,
+   "text": "Out on the sand by the diner, the pink-haired young man bounces on his heels, fired up and ready to battle."
+  },
+  {
+   "msg": 20100,
+   "page": 1,
+   "text": "Just inside Phenac City, by a channel of water, the two men from the diner are struggling to carry the big brown sack between them. Their green truck is parked behind. You stand watching nearby."
+  },
+  {
+   "msg": 20104,
+   "page": 1,
+   "text": "The sack lies dropped on the ground as the two men turn to face you."
+  },
+  {
+   "msg": 20056,
+   "page": 1,
+   "text": "A man in a blue shirt and yellow shorts comes running out from the fountain square, and a woman in a pink suit stands nearby. The two crooks and the sack are still between you."
+  },
+  {
+   "msg": 20191,
+   "page": 1,
+   "text": "Out of the sack climbs a girl with bright orange hair tied up in two bunches, in a blue jacket and a short grey skirt. The man in blue and the woman in pink stand around her with you, under the palm trees."
+  },
+  {
+   "msg": 20173,
+   "page": 1,
+   "text": "A tall, strange man steps from a doorway: long flowing silver hair, a muscular build in a tight purple outfit with a ragged red sash at the waist. He looks you over."
+  },
+  {
+   "msg": 20028,
+   "page": 1,
+   "text": "Inside, a round old man with a bald head, a big white moustache, a brown coat and a red waistcoat stands in front of his desk to greet you."
+  },
+  {
+   "msg": 20133,
+   "page": 1,
+   "text": "Upstairs, a young woman with brown hair in a pink outfit stands by the stair rail, smiling at you."
+  },
+  {
+   "msg": 20084,
+   "page": 1,
+   "text": "In the sunken classroom, a teacher with purple hair in a yellow dress stands at a whiteboard covered in battle notes and a pie chart, while children sit on red stools round a low table strewn with papers."
+  },
+  {
+   "msg": 23112,
+   "page": 1,
+   "text": "On the round stage in the middle of the dance floor stands Miror B.: a tall man in a shiny gold suit with a gigantic red-and-white afro, striking a dance pose. Ludicolo, green pineapple-headed Pok\u00e9mon, dance round the stage."
+  },
+  {
+   "msg": 23436,
+   "page": 1,
+   "text": "Miror B. spins on his stage as the four Ludicolo dance in a ring round the star-shaped floor, with you and Bon standing before him."
+  },
+  {
+   "msg": 23345,
+   "page": 1,
+   "text": "In a pool of light in the dark back room, Plusle, a small cream-coloured Pok\u00e9mon with red ears, hops towards you and Bon."
+  },
+  {
+   "msg": 23325,
+   "page": 1,
+   "text": "Back in Duking's office, Duking sits at his desk with his arms folded and Plusle beside him. A grey-haired man stands at the side, and a girl with red hair stands near the desk."
+  },
+  {
+   "msg": 20837,
+   "page": 1,
+   "text": "Bon runs ahead across a wooden bridge over the river, towards a grassy slope between mossy cliffs. An old man with a walking stick stands at the top, in front of a little stone house."
+  },
+  {
+   "msg": 21037,
+   "page": 1,
+   "text": "Inside, an old woman with white hair in a pink dress and an old man with long white hair and a beard, in a lilac robe, sit at a round table with a vase of flowers. Bon runs over to them."
+  },
+  {
+   "msg": 20906,
+   "page": 1,
+   "text": "Someone bursts in through the front door, shouting."
+  },
+  {
+   "msg": 20900,
+   "page": 1,
+   "text": "A man in a yellow jacket stands in the middle of the room, out of breath, while Eagun gets to his feet."
+  },
+  {
+   "msg": 20842,
+   "page": 1,
+   "text": "In the cave hollow by the green pool, a young woman in a purple Cipher outfit turns to face you."
+  },
+  {
+   "msg": 20985,
+   "page": 1,
+   "text": "At the bright mouth of the tunnel, a Cipher woman with long hair drops down in front of you."
+  },
+  {
+   "msg": 20835,
+   "page": 1,
+   "text": "At the Relic, the stone pillar on its round platform in the forest, Eagun in his purple robe faces a Cipher grunt in a grey helmet and teal scarf."
+  },
+  {
+   "msg": 20840,
+   "page": 1,
+   "text": "Eagun stands his ground by the Relic, sending his Pikachu out against the helmeted grunt."
+  },
+  {
+   "msg": 20879,
+   "page": 1,
+   "text": "An old man sits on the sofa in front of the TV, peering at you over a low table."
+  },
+  {
+   "msg": 20846,
+   "page": 1,
+   "text": "In Eagun's house, you hold the small stone tablet while Eagun, Beluh and Pikachu look on from the sofa."
+  },
+  {
+   "msg": 21499,
+   "page": 1,
+   "text": "In the courtyard at the foot of Mt. Battle, a man in a white headband runs up to you, out of breath."
+  },
+  {
+   "msg": 21253,
+   "page": 1,
+   "text": "In the Pok\u00e9mon Center, a receptionist in a blue uniform stands in the gateway into the mountain, barring the way."
+  },
+  {
+   "msg": 21404,
+   "page": 1,
+   "text": "On the top platform, a huge muscular man with spiky red hair, in a white bodysuit and dark sash, looms over a man in a long grey coat who lies on the floor."
+  },
+  {
+   "msg": 21701,
+   "page": 1,
+   "text": "The huge red-haired man turns round: Dakim, his face painted, a necklace of red and white beads round his neck."
+  },
+  {
+   "msg": 21322,
+   "page": 1,
+   "text": "On the round platform painted with a red 10, Bon points to something on the ground, with a big metal gateway at the end of the bridge beyond."
+  },
+  {
+   "msg": 21570,
+   "page": 1,
+   "text": "The man in the long grey coat, Vander, with short red hair, gets to his feet beside you and Bon."
+  },
+  {
+   "msg": 22065,
+   "page": 1,
+   "text": "A big screen on scaffolding flickers on: a young man in a red jacket, holding a microphone, is presenting a TV show."
+  },
+  {
+   "msg": 22119,
+   "page": 1,
+   "text": "The screen cuts to Venus: a young woman with long golden hair in a pink gown, a golden crescent on her head."
+  },
+  {
+   "msg": 21967,
+   "page": 1,
+   "text": "The TV on the wall flickers on: a young man in a red jacket, holding a microphone, is presenting a TV show."
+  },
+  {
+   "msg": 22144,
+   "page": 1,
+   "text": "The screen cuts to Venus: a young woman with long golden hair in a pink gown, a golden crescent on her head."
+  },
+  {
+   "msg": 21975,
+   "page": 1,
+   "text": "Down a back alley, two women in purple Cipher uniforms drag a struggling young man in a grey jacket between them."
+  },
+  {
+   "msg": 22013,
+   "page": 1,
+   "text": "They shove him into a pen of wire fencing between stacked crates, and lock it."
+  },
+  {
+   "msg": 22016,
+   "page": 1,
+   "text": "The two Cipher women come out from the alley and stop in front of you."
+  },
+  {
+   "msg": 21904,
+   "page": 1,
+   "text": "In the TV studio, the big screen behind the desk shows Nascour, a tall man with spiky white hair in a purple suit, arms folded. Venus and Ein, a man in a long white coat, stand at the desk facing him."
+  },
+  {
+   "msg": 22122,
+   "page": 1,
+   "text": "The screen goes back to green static. Ein turns away from the desk."
+  },
+  {
+   "msg": 22124,
+   "page": 1,
+   "text": "Down in a dim station hall, Ein speaks to a man in a white lab coat. A huge red-haired brute in green trunks stands by."
+  },
+  {
+   "msg": 21981,
+   "page": 1,
+   "text": "Down in the basement, the boy in the green cap runs ahead of you and calls out. A girl in white sits at the far side of the room, and a boy stands by the computers at the back."
+  },
+  {
+   "msg": 22127,
+   "page": 1,
+   "text": "In the studio, a man in a yellow jacket shoulders a big TV camera aimed at the news desk, where Venus and the newscaster stand ready."
+  },
+  {
+   "msg": 22110,
+   "page": 1,
+   "text": "Venus comes round the news desk and glares at you."
+  },
+  {
+   "msg": 22130,
+   "page": 1,
+   "text": "Venus has slumped to the floor beside the desk, and the film crew stare."
+  },
+  {
+   "msg": 22032,
+   "page": 1,
+   "text": "On the stairs below, a trainer in a blue and orange outfit steps out and blocks your way."
+  },
+  {
+   "msg": 22051,
+   "page": 1,
+   "text": "On a landing, a tall woman in pink with a headscarf turns to face you."
+  },
+  {
+   "msg": 22061,
+   "page": 1,
+   "text": "Down on the grated platform by the train, Venus and a woman in a purple Cipher uniform stand with their backs to you."
+  },
+  {
+   "msg": 22070,
+   "page": 1,
+   "text": "Venus stands outside the train's open door with two Cipher women, holding up a key and laughing."
+  },
+  {
+   "msg": 21913,
+   "page": 1,
+   "text": "On the walkway by the train, two Cipher peons in dark uniforms are chatting, and turn as you come up."
+  },
+  {
+   "msg": 22080,
+   "page": 1,
+   "text": "The two Cipher peons have run to the far side of the room. The floor between you has just blown apart into a deep trench of rubble and torn cables."
+  },
+  {
+   "msg": 21064,
+   "page": 1,
+   "text": "At the lab's main gate, blue electric beams run along the fence. You put the key into the gate's lock."
+  },
+  {
+   "msg": 21069,
+   "page": 1,
+   "text": "In a white corridor by a pair of glass doors, a researcher in a white coat grumbles to himself as he packs up."
+  },
+  {
+   "msg": 21097,
+   "page": 1,
+   "text": "Myron has fled, and a card is left lying on the floor where he stood."
+  },
+  {
+   "msg": 21108,
+   "page": 1,
+   "text": "In a meeting room with a big whiteboard and a long white table, a researcher in a white coat is busy at a computer."
+  },
+  {
+   "msg": 21091,
+   "page": 1,
+   "text": "As you reach the big tube lift, a Cipher Peon in a dark blue bodysuit, visored helmet and orange scarf steps out beside it and points at you."
+  },
+  {
+   "msg": 21073,
+   "page": 1,
+   "text": "A researcher in a white lab coat and sunglasses, with swept-back hair, stops in front of you and looks you up and down."
+  },
+  {
+   "msg": 21088,
+   "page": 1,
+   "text": "As you step through the door, another researcher in a white coat and sunglasses is waiting right beside it, blocking the way into the room."
+  },
+  {
+   "msg": 21072,
+   "page": 1,
+   "text": "Just past the big double door, in a white corridor heading south, a Cipher Peon with long purple hair and a purple outfit drops down in front of you."
+  },
+  {
+   "msg": 21119,
+   "page": 1,
+   "text": "Near the bottom-left lift, beside a big white machine, a Cipher Peon in a purple bodysuit and helmet, with long orange hair and pink boots, steps into your way."
+  },
+  {
+   "msg": 21100,
+   "page": 1,
+   "text": "Just left of the big tube lift on B3's east side, by a smaller glass tube door, a Cipher Peon in a dark blue bodysuit, visored helmet and orange scarf steps up to greet you."
+  },
+  {
+   "msg": 21115,
+   "page": 1,
+   "text": "As you near the two side-by-side lifts, a Cipher Peon in a purple bodysuit and helmet, with long orange hair, runs up to stop you."
+  },
+  {
+   "msg": 21112,
+   "page": 1,
+   "text": "In a big room full of lab machines, with rows of hexagonal glass Pok\u00e9mon pods glowing green, a researcher in a white coat turns from his computer, startled."
+  },
+  {
+   "msg": 21080,
+   "page": 1,
+   "text": "On the second basement's east side, past the big tube lift, a researcher in a white lab coat and sunglasses spins round as you walk up."
+  },
+  {
+   "msg": 21117,
+   "page": 1,
+   "text": "In the big octagonal hall of the second basement, a Cipher Peon in a purple bodysuit and helmet, with long orange hair, steps out to block your way north."
+  },
+  {
+   "msg": 21068,
+   "page": 1,
+   "text": "Past the unlocked door, in a dim red-lit corridor lined with glowing teal crystals, a Cipher Peon in a grey bodysuit, visored helmet and teal scarf strikes a pose in front of you."
+  },
+  {
+   "msg": 15316,
+   "page": 1,
+   "text": "A heavy double door with a small keypad, between two glowing teal crystal lights."
+  },
+  {
+   "msg": 15311,
+   "page": 1,
+   "text": "In the middle of the room stands a big machine with a screen and a sample tray."
+  },
+  {
+   "msg": 23620,
+   "page": 1,
+   "text": "A blue hologram screen lights up above the analyzer and draws the outline of a Pok\u00e9mon."
+  },
+  {
+   "msg": 21056,
+   "page": 1,
+   "text": "At the east end of the room, a tall man in a long white high-collared coat with blue trim stands with his back to you at a bank of computers, working."
+  },
+  {
+   "msg": 21641,
+   "page": 1,
+   "text": "He spins round: a thin man with slicked-back dark hair, a tall curl on top, and violet glasses. This is Ein."
+  },
+  {
+   "msg": 22163,
+   "page": 1,
+   "text": "At the tower's entrance, two men in black suits stand either side of the steps up to the doorway, greeting you and Bon."
+  },
+  {
+   "msg": 21640,
+   "page": 1,
+   "text": "By the healing machine, a little old man shuffles up to you."
+  },
+  {
+   "msg": 21595,
+   "page": 1,
+   "text": "The old man throws off his disguise: he's a Cipher grunt in a blue uniform, with an orange and white scarf and a crested helmet."
+  },
+  {
+   "msg": 21590,
+   "page": 1,
+   "text": "A Cipher grunt in a blue uniform and crested helmet blocks the way, while a woman in a purple Cipher outfit waits by the far door."
+  },
+  {
+   "msg": 21626,
+   "page": 1,
+   "text": "Ein stands waiting in the middle of the dome in his long white coat."
+  },
+  {
+   "msg": 21631,
+   "page": 1,
+   "text": "Venus waits in the middle of the dome in her pink gown, the golden crescent on her head."
+  },
+  {
+   "msg": 21597,
+   "page": 1,
+   "text": "Dakim looms in the middle of the dome, huge, with spiky red hair, a white armoured top and purple trousers."
+  },
+  {
+   "msg": 21604,
+   "page": 1,
+   "text": "Miror B. stands in the dome in his shiny gold suit and huge red and white afro."
+  },
+  {
+   "msg": 21579,
+   "page": 1,
+   "text": "In front of the locked gold door, between the four coloured slots, a Cipher grunt in a blue uniform and crested helmet steps in your way."
+  },
+  {
+   "msg": 21603,
+   "page": 1,
+   "text": "As you come up the steps into the lobby, a man with red hair and a red bandana, in a blue jacket, steps up to greet you."
+  },
+  {
+   "msg": 21617,
+   "page": 1,
+   "text": "Behind the long reception desk sits a woman with long blue hair."
+  },
+  {
+   "msg": 21624,
+   "page": 1,
+   "text": "A girl in a purple top hat and a frilly pink dress, carrying a cane, walks up to you."
+  },
+  {
+   "msg": 21627,
+   "page": 1,
+   "text": "As you reach the right-hand door, it bursts open and a huge muscular man with long red hair jumps out at you, in a white vest with orange shoulder pads and green shorts."
+  },
+  {
+   "msg": 22166,
+   "page": 1,
+   "text": "At the foot of the glowing glass lift, a young man in a black suit comes down the steps towards you. It's Silva, in disguise."
+  },
+  {
+   "msg": 21759,
+   "page": 1,
+   "text": "Between the curving rows of slot machines stands a man with spiky red hair in a purple outfit."
+  },
+  {
+   "msg": 21709,
+   "page": 1,
+   "text": "A man with spiky blond hair, in a brown jacket, walks up to you among the slot machines."
+  },
+  {
+   "msg": 21785,
+   "page": 1,
+   "text": "Behind the casino's counter stands a clerk in a green apron."
+  },
+  {
+   "msg": 21755,
+   "page": 1,
+   "text": "The clerk throws off his disguise: he's Rosso, dressed all in red."
+  },
+  {
+   "msg": 21777,
+   "page": 1,
+   "text": "Among the dining tables, a woman in a red jumpsuit and a big purple hat comes over to you."
+  },
+  {
+   "msg": 21770,
+   "page": 1,
+   "text": "Upstairs, a tall, thin man with spiky silver-blue hair, in a purple suit with a ragged red and purple coat-tail, waits at the foot of a long red-carpeted staircase. You and Bon stand on the steps of the lift. This is Nascour."
+  },
+  {
+   "msg": 21770,
+   "page": 7,
+   "after": "Nascour turns and walks away across the hall, climbs the round white steps to another glowing lift, and rides it up out of sight."
+  },
+  {
+   "msg": 21732,
+   "page": 1,
+   "text": "In the healing room, a man with red hair in a purple outfit is using the healing machine."
+  },
+  {
+   "msg": 21704,
+   "page": 1,
+   "text": "At the top of the round white steps, the right-hand lift stands empty, glowing white."
+  },
+  {
+   "msg": 21716,
+   "page": 1,
+   "text": "The left-hand lift comes down, and out steps a huge bald man with a scar across his bare chest, a red vest, purple gloves and a headset with long horn-like antennae. It's Gonzap, the boss of Team Snagem."
+  },
+  {
+   "msg": 21726,
+   "page": 1,
+   "after": "Gonzap steps aside to the edge of the steps, leaving the way into the lift clear."
+  },
+  {
+   "msg": 21722,
+   "page": 1,
+   "text": "The lift opens at the very top of the tower, into a huge open-air colosseum ringed by tall white towers, with cheering crowds packed into the stands all round. You and Bon stand at the edge of the arena as Nascour's voice booms out."
+  },
+  {
+   "msg": 21764,
+   "page": 1,
+   "text": "Across the arena, your first opponent rises up through the floor in a glass capsule: a trainer with short blue hair, in a purple top."
+  },
+  {
+   "msg": 21738,
+   "page": 1,
+   "text": "The next opponent, a man with spiky blond hair in a brown jacket, steps onto the arena."
+  },
+  {
+   "msg": 21783,
+   "page": 1,
+   "text": "A woman in a purple outfit and purple hat waits across the arena, a hand on her hip."
+  },
+  {
+   "msg": 21761,
+   "page": 1,
+   "text": "The last of the four, a Cipher grunt in a blue uniform with an orange scarf, takes his place across the arena."
+  },
+  {
+   "msg": 21725,
+   "page": 1,
+   "text": "Nascour comes down into the arena in front of a huge floating crystal, his long silver hair streaming, clapping."
+  },
+  {
+   "msg": 21712,
+   "page": 1,
+   "text": "A voice rings out across the arena."
+  },
+  {
+   "msg": 21713,
+   "page": 1,
+   "text": "A short, round old man with tufts of white hair, in a long brown coat and a red cravat, walks up beside Nascour, smiling. It's Es Cade, the mayor of Phenac City."
+  },
+  {
+   "msg": 21714,
+   "page": 3,
+   "after": "Es Cade flings out his arms, his coat billowing, and leaps high into the air. He lands changed: grinning wickedly, his white hair swept back in spikes. He is Evice."
+  },
+  {
+   "msg": 22222,
+   "page": 1,
+   "text": "Evice backs away, but Chief Sherles in his dark blue uniform and a young police officer in a purple cap block his path."
+  },
+  {
+   "msg": 22229,
+   "page": 1,
+   "text": "Duking, the big man in the white vest, charges in with a boy, surrounding Evice and Nascour with the police."
+  },
+  {
+   "msg": 22224,
+   "page": 1,
+   "text": "Eagun hurries in, out of breath, his white beard and lilac robe flowing."
+  },
+  {
+   "msg": 22228,
+   "page": 1,
+   "text": "Eagun's Pikachu runs up to you."
+  },
+  {
+   "msg": 21773,
+   "page": 1,
+   "text": "Everyone now surrounds Evice in the middle of the arena: you, Bon, Duking, the boy, the police, Eagun and Pikachu, with Nascour standing behind him."
+  },
+  {
+   "msg": 21740,
+   "page": 1,
+   "text": "A helicopter swoops down over the colosseum towards Evice."
+  },
+  {
+   "msg": 22231,
+   "page": 1,
+   "text": "High above the towers, a great bird Pok\u00e9mon circles closer, glinting red and gold."
+  },
+  {
+   "msg": 22227,
+   "page": 2,
+   "after": "Ho-Oh, a huge bird with red and gold feathers and a long fan of white and gold tail feathers, lands on top of a tall spire high above the colosseum and spreads its wings."
+  }
+ ],
+ "rooms": [
+  {
+   "room": 1,
+   "text": "You stand on sandy ground in front of an old steam locomotive that has been made into a diner, with a wooden ramp up to its door and a sign hanging beside it. A broken cartwheel lies in the sand nearby, and a green fuel pump stands to the right.",
+   "look": true
+  },
+  {
+   "room": 928,
+   "at": 0,
+   "text": "The opening. An empty desert and a rocky canyon. Hidden in it stands a huge, rusting metal fortress."
+  },
+  {
+   "room": 928,
+   "at": 6,
+   "text": "Inside, bald men in red vests drink at a table. An explosion hits the fortress wall."
+  },
+  {
+   "room": 928,
+   "at": 11,
+   "text": "Their boss, a huge bald man in a horned headset, scowls as smoke pours out."
+  },
+  {
+   "room": 928,
+   "at": 16,
+   "text": "A young man in a long blue coat and a silver visor walks out of the smoke."
+  },
+  {
+   "room": 928,
+   "at": 21,
+   "text": "He grabs a strange machine and grins. Guards chase him down a corridor."
+  },
+  {
+   "room": 928,
+   "at": 25,
+   "text": "He runs outside with Umbreon, a black Pok\u00e9mon with yellow rings. The boss roars."
+  },
+  {
+   "room": 928,
+   "at": 33,
+   "text": "A red motorbike with a sidecar waits, with Espeon, a lilac Pok\u00e9mon, sitting in it. He leaps on."
+  },
+  {
+   "room": 928,
+   "at": 41,
+   "text": "He roars away. The gang can only watch."
+  },
+  {
+   "room": 928,
+   "at": 48,
+   "text": "Behind him, the fortress explodes in fire."
+  },
+  {
+   "room": 928,
+   "at": 53,
+   "text": "The boss glares as the bike races into the open desert."
+  },
+  {
+   "room": 928,
+   "at": 57,
+   "text": "It fades to white."
+  },
+  {
+   "room": 3,
+   "text": "A desert city of pale sandstone, built around water. Wide paved paths curve in rings between channels of clear blue water, with small waterfalls spilling over stone steps and palm trees growing from round planters. Low square stone buildings with blue doors stand around the edges, and in the middle a broad staircase climbs to a huge dome covered in flowing water.",
+   "look": true
+  },
+  {
+   "room": 2,
+   "look": true,
+   "text": "Inside the old train engine: a warm, cosy diner full of copper pipes, gauges and wheels. A long wooden bar counter with round red stools runs along one side, with the bartender behind it among shelves of bottles and plates. The floor is a yellow and blue checkerboard. A television hangs on the back wall, and further in are booths with green seats and a glowing jukebox."
+  },
+  {
+   "room": 5,
+   "look": true,
+   "text": "A large, comfortable room with a dark brown carpet patterned with zigzag stripes. The door is at the front. On the left are a long red sofa, a glowing lamp and a potted plant, with a big television on a stand at the back. On the right, the mayor's curved wooden desk holds a lamp, books and a chair, in front of tall bookshelves, and a staircase climbs to the floor above at the back."
+  },
+  {
+   "room": 6,
+   "look": true,
+   "text": "The upstairs of the mayor's house: a cosy room with a brown carpet patterned in zigzags and small blue lights glowing along the walls. The stairs come up through a railed opening in the middle. A television sits on a wooden cabinet against the back wall beside a potted plant, a red rug lies on the floor, and a wooden dresser stands in the corner."
+  },
+  {
+   "room": 11,
+   "look": true,
+   "text": "A bright, airy training hall with a cream tiled floor marked with large Pok\u00e9 Ball patterns. A big octagonal battle stage of grey metal, edged with pink lights, fills the middle, with steps up to it and a giant Pok\u00e9 Ball on top at the back. To one side, down a few steps behind a railing, is a sunken classroom with a blue carpet, where children sit on red stools round a low table and a teacher stands at a whiteboard. Wide steps at the back lead up to the next floor."
+  },
+  {
+   "room": 4,
+   "text": "A bright Pok\u00e9mon Center with cream floor tiles patterned with Pok\u00e9 Ball circles. The nurse's counter is at the back on the left, with the healing machine behind it. A red PC for your boxes stands to its right beside a bookshelf. A glowing green map table is in the middle of the room, and a grey table with blue chairs is on the right.",
+   "look": true
+  },
+  {
+   "room": 9,
+   "text": "A shop with a blue-green tiled floor. The counter, with the clerk and a till, is on the right. Stairs up to the second floor rise in the middle of the room. Glass-fronted fridges full of goods line the back wall, shelves of tins and boxes fill the left side, and a tall rack of Pok\u00e9 Balls stands by the counter.",
+   "look": true
+  },
+  {
+   "room": 10,
+   "text": "The shop's upper floor, with the stairs coming up through the middle. A second counter with a clerk is on the left. Shelves of goods and racks of Pok\u00e9 Balls line the walls, and a small white table stands at the front by a big window.",
+   "look": true
+  },
+  {
+   "room": 13,
+   "text": "A grand stadium lobby. A tiled walkway leads in between tall walls hung with posters, out to a pool of water fed by roaring waterfalls. Curved paths go round the water to the receptionist's desk, which stands in front of a giant Pok\u00e9 Ball, with tall blue doors to the battle areas on either side.",
+   "look": true
+  },
+  {
+   "room": 102,
+   "text": "A construction site in the desert, fenced in with rough wooden boards. Crates, barrels, gas bottles and steel girders lie all over the concrete, and workers stand about. A white domed building marked with a 1 stands at the far end, with a tall tower of pipes and tanks rising above it and red canyon cliffs beyond.",
+   "look": true
+  },
+  {
+   "room": 15,
+   "text": "A rough old mining town of rusty green tank-shaped buildings, patched metal doors and piles of crates and barrels, with dirt paths across grey stone paving. You come in over a rickety wooden bridge across a deep crevasse, with a cracked glass dome on the skyline. Red rocky cliffs hem the town in, and it is full of thugs and trainers looking for a fight.",
+   "look": true
+  },
+  {
+   "room": 16,
+   "text": "A cramped police station with riveted green metal walls and brass pipes. The chief's desk is just inside, with a red leather chair, bookshelves and wanted posters behind it, and a red PC on the counter. Further along, barred holding cells with beds hold a few rough-looking people, and a small table with scattered papers stands in the corridor.",
+   "look": true
+  },
+  {
+   "room": 17,
+   "text": "The lobby of the Pyrite Super Grand Hotel, warm and gaudy in orange and gold. The front desk with the receptionist faces you as you come in, under a bright sign framed by zigzag-patterned panels. Grey lockers stand on the right, and corridors lead off to either side.",
+   "look": true
+  },
+  {
+   "room": 22,
+   "text": "A narrow, cluttered shop with an orange floor. Rows of shelves stacked with tins and Pok\u00e9 Ball cases run down the room, and the counter with the shopkeeper is at the back on the right, under notices and boxes. A rack of Pok\u00e9 Balls stands by the door.",
+   "look": true
+  },
+  {
+   "room": 19,
+   "text": "A round room with green walls lined with bookshelves. A television showing a Pok\u00e9 Ball sits between two speakers at the back. An old woman stands in the middle on a yellow rug, a desk with a computer is on the left, and an old man sits by a small round table with flowers on the right.",
+   "look": true
+  },
+  {
+   "room": 18,
+   "text": "The fortune teller's room, draped with red curtains and a starry blue backdrop. The fortune teller sits on a high golden chair behind a glass table with candles, with tall clay pots in the corner on the left and bookshelves along the right-hand wall.",
+   "look": true
+  },
+  {
+   "room": 20,
+   "text": "Duking's office, with yellow walls covered in posters and a red zigzag carpet. Duking, a huge muscular man, sits at a big wooden desk on the right in front of bookshelves. A long brown sofa is against the left wall, and a small boy stands in front of the bookcase on the left.",
+   "look": true
+  },
+  {
+   "room": 23,
+   "text": "The windmill's engine room, crammed with huge brass gears, pipes and control panels behind wooden walls. A man in a lab coat stands by the machines on the left, and an old mechanic with goggles and a giant spanner works by the gears on the right.",
+   "look": true
+  },
+  {
+   "room": 120,
+   "text": "The Pyrite Colosseum's entrance hall, all rusty riveted metal and wooden beams. A long reception counter runs across the back, with the receptionist behind it, in front of big doors marked with a round Colosseum emblem. Control panels and machines stand on the left, crates and barrels on the right, and the way back out to town is behind you.",
+   "look": true
+  },
+  {
+   "room": 28,
+   "text": "A room on the top floor of the Pyrite Building, with green riveted metal walls. A huge black screen stands between two big speakers on the left, beside a fan and brass pipes. Bookshelves line the right-hand wall, and a man in a shiny gold suit with an enormous afro stands in the middle of the floor.",
+   "look": true
+  },
+  {
+   "room": 21,
+   "text": "A hidden back room cut into the rock, dimly lit, with a pool of dark water at the back. Wooden crates and yellow barrels are stacked round the edges. A desk with papers stands on the left, and a long table covered in bottles is on the right, where a few young people sit and chat.",
+   "look": true
+  },
+  {
+   "room": 142,
+   "text": "A metal hall inside the Colosseum, with riveted floor plates and tall wooden pillars. A long counter runs across the back with a woman in blue behind it, and a burly man in goggles waits in front of it. Machines with coloured buttons stand on the left.",
+   "look": true
+  },
+  {
+   "room": 25,
+   "text": "The ground floor of the Pyrite Building: a run-down hall with a chequered floor littered with papers. A long counter wraps round the back, with a woman in purple behind it beside a big red machine with a blue screen and a heap of rusty barrels. Stairs lead up past a round lift at the far end, and crates and old machines stand by a pair of wooden doors.",
+   "look": true
+  },
+  {
+   "room": 26,
+   "text": "The Pyrite Building's second floor: narrow corridors with grimy green walls and papers scattered over a chequered floor. Stairs lead up and down beside a rusty round lift shaft, with a bookcase against one wall and two yellow barrels by the stair rail. A long corridor runs past brass pipes on the wall to a pair of wooden doors, under a poster of a muscular wrestler.",
+   "look": true
+  },
+  {
+   "room": 27,
+   "text": "The Pyrite Building's third floor: green-walled corridors with brass pipes along the walls and a big red arrow painted on them showing the way. A broken staircase climbs up, and wooden double doors lead off the corridors. Papers and rubble litter the floor.",
+   "look": true
+  },
+  {
+   "room": 33,
+   "text": "A dark mine tunnel cut through the rock, lit by lanterns hung on wooden fences. Boulders and old barrels lie about, with a metal box and bent pipes against the wall. Stairs lead down into a railed pit in the floor, and an item box sits among broken mine carts in a corner.",
+   "look": true
+  },
+  {
+   "room": 31,
+   "text": "A wide mine cavern with rough rock walls and wooden fences hung with lanterns. A staircase leads up on the left, and piles of boulders, barrels, a pickaxe and a spade lie by the far wall. Narrow passages lined with fences and crates lead off between the rock walls.",
+   "look": true
+  },
+  {
+   "room": 34,
+   "text": "A big open stretch of dark mine floor, with a railed stairwell leading down on the left and a metal box and stacked crates by the far wall. A narrow passage between high rock walls, lit by lanterns on wooden fences, leads away.",
+   "look": true
+  },
+  {
+   "room": 29,
+   "text": "An underground waterway: wide concrete walkways with brass railings, standing over dark water with old tree stumps poking out of it. Railed stairs lead up and down between the platforms, and yellow barrels stand against the walls.",
+   "look": true
+  },
+  {
+   "room": 32,
+   "text": "A twisting mine passage between steep rock walls, lit by lanterns hung on wooden fences. A railed stairwell leads down beside some boulders, with barrels and stacks of crates along the walls.",
+   "look": true
+  },
+  {
+   "room": 30,
+   "text": "A narrow, dark passage between rock walls leads to a metal gate. Beyond it is Miror B.'s disco: a huge star-shaped dance floor of orange and purple panels with a round raised stage in the middle, ringed by railings, barrels and boulders. Behind it is a door to a back room.",
+   "look": true
+  },
+  {
+   "room": 36,
+   "text": "A green village built in tiers up the side of a giant old tree, with waterfalls running down mossy cliffs into a river below. Wooden bridges cross the water at the bottom, and grassy terraces climb up past little stone houses with green doors, wound about with huge pale tree roots. One house has a big Pok\u00e9 Ball sign over the door.",
+   "look": true
+  },
+  {
+   "room": 44,
+   "text": "A cosy house: a wooden floor, a grey sofa and a little green table on a pink rug, and a TV against the back wall next to the kitchen. A staircase with an orange railing leads up, and a round table with a vase of flowers stands by the window.",
+   "look": true
+  },
+  {
+   "room": 45,
+   "text": "The upstairs bedroom: two beds with green covers side by side under the window, with a plant and a bookcase against the back wall. The stairs come up on the right.",
+   "look": true
+  },
+  {
+   "room": 38,
+   "text": "A cave that opens into a sunken hollow ringed by grassy rock walls. Water trickles down from above into a pool, and a huge fallen tree lies across it. Two item boxes sit on the dirt at the far end.",
+   "look": true
+  },
+  {
+   "room": 37,
+   "text": "A dim cave passage between earthy walls, with old tree roots twisting through them. The way opens into a hollow with a glowing green pool, a fallen trunk arching over it, and further on a bright tunnel mouth leads out into daylight.",
+   "look": true
+  },
+  {
+   "room": 39,
+   "text": "The Relic Forest: a shady wood of tall trees and broad leaves. A path of big flat stone slabs climbs up to a round stone platform, and in its middle stands the Relic, a thick grey stone pillar.",
+   "look": true
+  },
+  {
+   "room": 42,
+   "text": "Agate Village's Pok\u00e9mon Center: a cosy room with a wooden floor and two big Pok\u00e9 Ball rugs. The nurse stands behind the counter at the back, with the PC on the right, plants in the corners and the way out through a round doorway at the front.",
+   "look": true
+  },
+  {
+   "room": 40,
+   "text": "A small house with two beds and a bookcase on the left, a wooden post in the middle and a kitchen on the right, where a woman in a pink hat sits at a little table.",
+   "look": true
+  },
+  {
+   "room": 41,
+   "text": "A house with a kitchen at the back, where a man in glasses sits at a checked table beside a Wobbuffet. A TV stands on the right above a blue rug and a low table, with an old man sitting on the sofa in front of it.",
+   "look": true
+  },
+  {
+   "room": 74,
+   "text": "The foot of Mt. Battle, in a deep rocky gorge with a smoking peak in the distance. A grassy courtyard with low hedges in stone beds leads to a huge grey building set into the cliff, with steps up to its door.",
+   "look": true
+  },
+  {
+   "room": 75,
+   "text": "Mt. Battle's Pok\u00e9mon Center: a big bright hall with a chequered floor and green-lit walls. Counters line the back wall, with the nurse, the PC and staff behind them; the way on into the mountain is through a gate in the middle, and benches stand along the sides.",
+   "look": true
+  },
+  {
+   "room": 76,
+   "text": "Mt. Battle's valley: a chain of round orange metal platforms high above a deep rocky gorge, joined by narrow railed walkways and bridges hung from thick cables. Each platform is a battle area, with a big red number painted on it, and trainers wait on them.",
+   "look": true
+  },
+  {
+   "room": 47,
+   "text": "The Under: a dark town built down inside a huge pit, lit by street lamps and gaudy neon. Rusty walkways, bridges and stairs join its levels. On the lower street are the UFO controls, a hologram on a post, and the shop; up on the ledges are the junk shop under a big glowing glass dome, the hotel, and Nett's lab with its big rotating antenna. A long raised walkway runs north to the UFO, a round floating platform that carries you between the town's parts. Big TV screens on scaffolding show Venus's broadcasts, and Silva's cage, a pen of wire fencing and crates, stands in a back alley to the east.",
+   "look": true
+  },
+  {
+   "room": 48,
+   "text": "The junk shop: a cramped room with purple metal walls. An old man in a yellow coat sits behind a long curved counter cluttered with parts and a computer; scrap and boxes line the walls. You come in through a round doorway at the front, and stairs lead down to the basement.",
+   "look": true
+  },
+  {
+   "room": 49,
+   "text": "The junk shop's basement: a bare storeroom with purple metal walls and a stained metal floor, crates and scrap piled about, and stairs in the corner going up to the shop.",
+   "look": true
+  },
+  {
+   "room": 50,
+   "text": "The hotel's bar: a dim wooden room with a long counter at the back, where a barman stands among bottles. A man sits at a glass table by the stairs down, a TV screen hangs on the back wall, and a PC with a glowing blue screen stands beside the stairs.",
+   "look": true
+  },
+  {
+   "room": 51,
+   "text": "The Under Grand Hotel's lobby, below the bar: a cold stone hall with two curtained bedrooms at the back, each with round windows and a bed. The reception desk is on the right, and stairs on the left go up to the bar.",
+   "look": true
+  },
+  {
+   "room": 53,
+   "text": "Nett's lab, ground floor: a small white-walled workshop with machines, glass tanks and computers along the back wall. A narrow gap leads down to a small room by the front door, and stairs go down to the basement.",
+   "look": true
+  },
+  {
+   "room": 54,
+   "text": "Nett's basement: a bright computer room with tall server cabinets, green metal panels and monitors on desks, a potted plant in the corner and a big table in the middle. The stairs come down along the left wall.",
+   "look": true
+  },
+  {
+   "room": 55,
+   "text": "Venus's TV studio: a curving pink and brown news desk stands in front of a teal-striped backdrop, with a big screen between two glowing pillars behind it. A red rug, cables and big TV cameras on stands fill the floor, and plants and lamps line the walls. You come in through a narrow passage at the front left; a door at the back leads down to the subway.",
+   "look": true
+  },
+  {
+   "room": 57,
+   "text": "The Under Subway's station hall: a dim, cold room of grey-green walls, with square brick pillars topped by wall lamps and closed metal train doors along the far side.",
+   "look": true
+  },
+  {
+   "room": 121,
+   "text": "The Under Colosseum's lobby: a long blue carpet patterned like water runs up the middle to the colosseum's gates. On the left are the healing counter and a PC; on the right, benches, a railing and stairs going down to the subway.",
+   "look": true
+  },
+  {
+   "room": 72,
+   "look": true,
+   "text": "A basement under the lab's garage, lit dim red. The middle of the floor has caved in: a deep trench of rubble and torn cables cuts right across the room, so you can't cross it. The north side has lockers and the stairs up to the garage basement; the south side has the doorway to the subway station. Which side you're on depends on the way you came in."
+  },
+  {
+   "room": 58,
+   "text": "A tall, dark stairwell shaft with green walls. Steel staircases zig-zag up and down a rusty scaffolding tower in the middle, joined by landings lit by white tube lights, and pipes and cables hang across the shaft. The door to the subway basement is at the top; the way down to the subway platforms is at the bottom.",
+   "look": true
+  },
+  {
+   "room": 60,
+   "text": "The subway's lower platform: a narrow grated metal walkway between big machines and rusty pipes, with the train on one side and doors at the far end. Off to one side is a storeroom with crates and a small table.",
+   "look": true
+  },
+  {
+   "room": 61,
+   "text": "Inside the train: a blue-walled carriage with computer panels and machines along the walls, a barred cage hung on chains, and the driver's controls, which need a key to work.",
+   "look": true
+  },
+  {
+   "room": 73,
+   "text": "The lab garage's underground station: a raised grated walkway runs past the parked train, and a wide room beyond it has crates, a pair of doors in the far wall, and the way on.",
+   "look": true
+  },
+  {
+   "room": 24,
+   "text": "The windmill's upper floor in Pyrite: a cramped machine room full of rusty gears, pipes and yellow barrels. The UFO comes up through a round hatch in the floor.",
+   "look": true
+  },
+  {
+   "room": 52,
+   "text": "The Under's shop: a dark room with shelves of goods on every wall, a wooden counter at the back with the shopkeeper behind it, and glass display cases in the middle.",
+   "look": true
+  },
+  {
+   "room": 65,
+   "text": "In front of the Shadow Pok\u00e9mon Lab, out in the desert: a white walled compound behind a fence of crackling blue electric beams. The main gate has a key slot; inside are two buildings, the lab on the right and its garage on the left.",
+   "look": true
+  },
+  {
+   "room": 66,
+   "text": "The lab's ground floor: a dark grey entrance hall. A big double door in the middle needs the card key, with its card slot beside it; behind a glass wall on the right is a room of computers, one of them the shutter switch. On the left is a desk with a glowing map, and a lift in the middle goes down.",
+   "look": true
+  },
+  {
+   "room": 70,
+   "text": "The lab garage's ground floor: a white room full of big white machine housings and crates, with a terminal with a blue hologram screen by the entrance and racks of pipes along the back wall.",
+   "look": true
+  },
+  {
+   "room": 71,
+   "text": "The garage's basement: narrow grey corridors with lockers, a pair of glass lift doors, and stairs going down to the floor below.",
+   "look": true
+  },
+  {
+   "room": 67,
+   "text": "The lab's first basement: a maze of white-walled corridors and rooms, with glass tube lifts going down, lockers, and a meeting room with a big whiteboard and a long table. One door needs the Down St. key.",
+   "look": true
+  },
+  {
+   "room": 69,
+   "look": true,
+   "text": "Lab B3: a dim grey research floor of white-walled rooms and corridors. You arrive from a big glass tube lift. Around it are lab benches with a computer and a chair, a machine holding two glass sample tubes, and tall white machines with glass doors along the walls. Researchers in white coats patrol the rooms."
+  },
+  {
+   "room": 68,
+   "look": true,
+   "text": "Lab second basement. You come in through a small white lab room with worktops, a microscope, a potted plant and white cabinets. Beyond it is a wider grey floor with tall dark doors trimmed in red, and glowing teal crystal lights on the floor."
+  },
+  {
+   "room": 77,
+   "look": true,
+   "text": "A Mt. Battle break room: a small, bright room with a polished cream and peach tiled floor. You come in through a doorway at the front. Here you collect Pok\u00e9 Coupons for clearing an area."
+  },
+  {
+   "room": 79,
+   "look": true,
+   "text": "A Mt. Battle break room: a small, bright room with a polished cream and peach tiled floor. You come in through a doorway at the front. Here you collect Pok\u00e9 Coupons for clearing an area."
+  },
+  {
+   "room": 81,
+   "look": true,
+   "text": "A Mt. Battle break room: a small, bright room with a polished cream and peach tiled floor. You come in through a doorway at the front. Here you collect Pok\u00e9 Coupons for clearing an area."
+  },
+  {
+   "room": 83,
+   "look": true,
+   "text": "A Mt. Battle break room: a small, bright room with a polished cream and peach tiled floor. You come in through a doorway at the front. Here you collect Pok\u00e9 Coupons for clearing an area."
+  },
+  {
+   "room": 78,
+   "look": true,
+   "text": "Mt. Battle, valley 2. High in a grey rocky canyon, round brass and orange platforms, each painted with a big red number, are joined one after another by narrow walkways with railings. A trainer waits on each platform."
+  },
+  {
+   "room": 80,
+   "look": true,
+   "text": "Mt. Battle, valley 3. High in a grey rocky canyon, round brass and orange platforms, each painted with a big red number, are joined one after another by narrow walkways with railings. A trainer waits on each platform."
+  },
+  {
+   "room": 82,
+   "look": true,
+   "text": "Mt. Battle, magma area 1. Round brass and orange platforms, each painted with a big red number, stand above a canyon of dark brown rock with rivers of glowing red lava far below, joined by narrow walkways with railings. A trainer waits on each platform."
+  },
+  {
+   "room": 84,
+   "look": true,
+   "text": "Mt. Battle, magma area 2. Round brass and orange platforms, each painted with a big red number, stand above a canyon of dark brown rock with rivers of glowing red lava far below, joined by narrow walkways with railings. A trainer waits on each platform."
+  },
+  {
+   "room": 103,
+   "look": true,
+   "text": "Realgam Tower, dome 1: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes. A tall crystal sculpture stands at the back."
+  },
+  {
+   "room": 104,
+   "look": true,
+   "text": "Realgam Tower, dome 2: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 105,
+   "look": true,
+   "text": "Realgam Tower, dome 3: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 106,
+   "look": true,
+   "text": "Realgam Tower, dome 4: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 108,
+   "look": true,
+   "text": "Realgam Tower, dome 6: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 110,
+   "look": true,
+   "text": "Realgam Tower, dome 8: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 112,
+   "look": true,
+   "text": "Realgam Tower, dome 10: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 113,
+   "look": true,
+   "text": "Realgam Tower, dome 11: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes."
+  },
+  {
+   "room": 107,
+   "look": true,
+   "text": "Realgam Tower, dome 5: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes. A healing machine and a PC stand on wooden counters at the back, under a painting."
+  },
+  {
+   "room": 109,
+   "look": true,
+   "text": "Realgam Tower, dome 7: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes. Cipher guards watch the doors."
+  },
+  {
+   "room": 111,
+   "look": true,
+   "text": "Realgam Tower, dome 9: a round white room under a domed ceiling, with a black and white checked floor, a big round rug patterned with red-brown petals, and a ring of glowing panels round the walls. White doors with arrow pads lead out to the walkways between the domes. At the back is a big locked gold door with a Pok\u00e9 Ball emblem, with four round coloured slots beside it: red and green on the left, blue and yellow on the right."
+  },
+  {
+   "room": 123,
+   "look": true,
+   "text": "Outside Realgam Tower: white walkways run between white domes, each with its number on top, under a blue desert sky. The tower's tall white spires rise above, with the colosseum high at the top, and red canyon cliffs stretch away in the distance."
+  },
+  {
+   "room": 114,
+   "look": true,
+   "text": "Realgam Tower's grand lobby: a vast hall with a polished black and white checked floor and a channel of water along the front. You come up a short staircase from the domes. Silver tree sculptures and tall lamps stand either side, and a long wooden reception desk is in the middle. Behind it, a glowing glass lift on round white steps goes up to the second floor. Doors on the left lead to the casino, and on the right to the dining room."
+  },
+  {
+   "room": 115,
+   "look": true,
+   "text": "The casino: curving rows of slot machines on a checked floor, a big red jackpot sign, and a long counter with a clerk at the far end."
+  },
+  {
+   "room": 116,
+   "look": true,
+   "text": "The dining room: round tables laid with white cloths and plates on a checked floor, a bar with stools and a jukebox at the back, and a raised band stage on the right with drums, a double bass and big speakers."
+  },
+  {
+   "room": 117,
+   "look": true,
+   "text": "Realgam Tower's second floor: a white hall of tall pillars with a checked marble floor. You arrive on the round steps of the glowing glass lift. A long red-carpeted staircase climbs the side of the hall to an upper floor, where two more glowing lifts stand on round white stairs, one on the left and one on the right. A door off the hall leads to the room with the healing machine and PC."
+  },
+  {
+   "room": 124,
+   "look": true,
+   "text": "A small room with a checked floor: a healing machine on a wooden counter at the back left, a PC on another counter at the back right, potted plants and a painting on the wall."
+  },
+  {
+   "room": 118,
+   "look": true,
+   "text": "The Tower Colosseum, at the very top of Realgam Tower: an open-air arena under the sky, ringed by tall white towers, with crowds cheering in hexagon-shaped stands all round. The battle floor is a big round white stage with red and blue ends."
+  },
+  {
+   "room": 119,
+   "look": true,
+   "text": "The Pok\u00e9mon Center's basement trade centre: a cream tiled floor, a red PC with a blue hologram screen, a long wooden counter and a trading machine. You come down the stairs on the left."
+  },
+  {
+   "room": 122,
+   "look": true,
+   "text": "A rusty lift in a cage of green girders and orange mesh, in a shaft of rough red-brown rock."
+  },
+  {
+   "room": 927,
+   "at": 1,
+   "once": true,
+   "text": "The credits roll: white names fade in one by one over a black screen."
+  }
+ ]
+}
