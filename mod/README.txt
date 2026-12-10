@@ -4,12 +4,16 @@ A screen reader companion for the native PC port of Pokemon Colosseum
 the Dolphin version.
 
 What it does
-It runs next to the game, reads the game's memory and speaks through NVDA.
-If NVDA is not running it uses the Windows voice, or prints the text.
+It runs next to the game, reads the game's memory and speaks through your
+screen reader (NVDA, JAWS, Narrator, ZDSR, System Access and others) using
+Prism. If no screen reader is running it uses a Windows voice.
 
 Installing
 You need the PC port of Pokemon Colosseum, set up with the Colosseum
-Launcher, and Python 3 (the installer offers to install Python if it is
+Launcher (download it from
+https://github.com/chasem-dev/colosseum-launcher/releases/latest; it builds
+the game from your own disc image of Pokemon Colosseum, USA version),
+and Python 3 (the installer offers to install Python if it is
 missing). Unzip the download anywhere and run "Install Colosseum GOD
 Access.bat". It puts the mod in Colosseum PC Access in your Documents folder
 and asks whether the mod should start by itself whenever you play. Run it
@@ -300,6 +304,17 @@ held, so Alt+F4 closes the game without the mod saying anything.
 If something reads wrongly
 Everything spoken is also written to coloaccess.log in this folder. Tell
 Claude what you were doing and roughly when, and it can look at the log.
+
+Credits and licences
+Made by RetroSanity. The PC port of Pokemon Colosseum and the Colosseum
+Launcher are by chasem-dev (github.com/chasem-dev/colosseum-launcher), built
+from the pkmn-colosseum decompilation (github.com/dougchansan/pkmn-colosseum).
+Speech: Prism by ethindp (github.com/ethindp/prism, MPL 2.0; lib\prism.dll,
+licences in lib\prism-licences), and the NVDA Controller Client. 3D sound:
+Steam Audio (lib\phonon.dll, Apache 2.0, lib\SteamAudio-LICENSE.txt) and
+OpenAL Soft (lib\openal_soft.dll, LGPL, lib\OpenAL-COPYING.txt).
+Pokemon Colosseum belongs to Nintendo, Creatures, GAME FREAK and The Pokemon
+Company. This is a fan-made accessibility project with no game files in it.
 
 The dev folder
 The dev folder, if there is one, holds a helper Claude uses to test against

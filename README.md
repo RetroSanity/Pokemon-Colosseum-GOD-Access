@@ -2,7 +2,7 @@
 
 A screen reader mod for the PC port of Pokémon Colosseum that lets blind players play the whole story with an Xbox controller.
 
-It reads the game out loud through NVDA or, with NVDA not running, through a Windows voice. It tells you what is around you, leads you there with 3D sound or walks you there by itself, and describes the story scenes and every area of the story, through to the ending.
+It reads the game out loud through your screen reader (NVDA, JAWS, Narrator, ZDSR, System Access and others) or, with none running, through a Windows voice. It tells you what is around you, leads you there with 3D sound or walks you there by itself, and describes the story scenes and every area of the story, through to the ending.
 
 [Download the latest version](https://github.com/RetroSanity/Pokemon-Colosseum-GOD-Access/releases/latest)
 
@@ -20,10 +20,10 @@ It reads the game out loud through NVDA or, with NVDA not running, through a Win
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- The PC port of Pokémon Colosseum, set up with the Colosseum Launcher. The game is not included here.
+- The PC port of Pokémon Colosseum, set up with the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher/releases/latest) (download it from its latest release; it builds the game from your own Pokémon Colosseum disc image, the USA version). The game is not included here.
 - Python 3 (the installer offers to install it if it is missing)
 - An Xbox controller, or the keyboard
-- NVDA is recommended; without it, a Windows voice is used
+- A screen reader is recommended; without one, a Windows voice is used
 - The internet for installing Python and for the automatic updates
 
 ## Installing
@@ -63,9 +63,12 @@ Everything the mod says is written to coloaccess.log in the mod's folder. Please
 
 ## Credits and licences
 
+- Made by RetroSanity.
+- The PC port of Pokémon Colosseum and the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher) are by chasem-dev, built from the [pkmn-colosseum](https://github.com/dougchansan/pkmn-colosseum) decompilation. Without them there would be nothing to make accessible.
+- [Prism](https://github.com/ethindp/prism) by ethindp for screen reader and Windows voice support (prism.dll, MPL 2.0)
 - [Steam Audio](https://valvesoftware.github.io/steam-audio/) for the 3D sound (phonon.dll, Apache 2.0)
 - [OpenAL Soft](https://openal-soft.org/) for the sound output (LGPL)
-- NVDA Controller Client for speech through NVDA
+- NVDA Controller Client for speech through NVDA when Prism isn't available
 
 Their licences are in the lib folder of the download.
 
