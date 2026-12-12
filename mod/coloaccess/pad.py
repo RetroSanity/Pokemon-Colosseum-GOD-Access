@@ -14,6 +14,7 @@ A, B, X, Y = 0x1000, 0x2000, 0x4000, 0x8000
 # The right stick pushed one way, as if it were buttons (for the list while LB is held:
 # the PC port gives the D-pad to the game, but the game does not use the right stick there).
 RS_UP, RS_DOWN, RS_LEFT, RS_RIGHT = 0x10000, 0x20000, 0x40000, 0x80000
+LT, RT = 0x100000, 0x200000   # the triggers, pulled most of the way
 RS_ON, RS_OFF = 20000, 12000      # how far it must go to count, and come back to let go
 
 
@@ -57,8 +58,10 @@ class Pad:
             if self.dll.XInputGetState(slot, ctypes.byref(state)) == 0:
                 self.slot = slot
                 self.stick = (state.Gamepad.sThumbLX, state.Gamepad.sThumbLY)
-                return state.Gamepad.wButtons | self._right_stick(state.Gamepad.sThumbRX,
-                                                                  state.Gamepad.sThumbRY)
+                trig = (LT if state.Gamepad.bLeftTrigger > 120 else 0) | \
+                    (RT if state.Gamepad.bRightTrigger > 120 else 0)
+                return state.Gamepad.wButtons | trig | self._right_stick(state.Gamepad.sThumbRX,
+                                                                         state.Gamepad.sThumbRY)
         # Lost it: look on every slot again, now and then.
         self._retry += 1
         if self._retry >= 20:

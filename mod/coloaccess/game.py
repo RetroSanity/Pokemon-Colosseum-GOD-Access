@@ -503,7 +503,12 @@ SUMMARY_MENU = 83
 FORGET_LIST_MENU = 86
 FORGET_ROW = 0x803FB382              # u8: the move highlighted, 0 to 4 (4 is the new one)
 FORGET_NEW_MOVE = 0x803FB398         # u16: the move being learned
+PORT_SET_SEL = 0x7229E0              # colosseum.exe .bss: the Settings screen's int sel[4],
+                                     # then page (+0x10) and open_ (+0x2C)
 SUMMARY_MON_PTR = 0x803FB38C         # -> the Pokemon the summary screen is showing
+SUMMARY_MODE = 0x803FB381            # u8 on the summary's moves page: 2 the page, 3 a move picked
+                                     # out (A: its battle effect shown), 4 moving it (A again)
+SUMMARY_MOVE_FROM = 0x803FB383       # u8: the move being moved (mode 4)
 PC_ITEM_MENU = 37
 PC_ITEM_OFFSET = 0x7974              # the PC's items in the player's save data: (item, count) u16s
 PC_ITEM_SLOTS = 235
@@ -717,8 +722,8 @@ class Game:
 
     def _table_name(self, table, index):
         count_ptr, base_ptr, size, name_off = table
-        counter = self.m.ptr(count_ptr)
-        base = self.m.ptr(base_ptr)
+        counter = self.m.lptr(count_ptr)
+        base = self.m.lptr(base_ptr)
         if not counter or not base or not 0 <= index < self.m.u32(counter):
             return ""
         return self.message(self.m.u32(base + index * size + name_off))
@@ -879,7 +884,7 @@ class Game:
         return self._item_descriptions.get(text)
 
     def string_at(self, addr, depth=0):
-        if not valid(addr):
+        if not readable(addr):        # (the port keeps some, such as later moves' names, below)
             return ""
         raw = self.m.read(addr, 400)
         resolver = (lambda c: self.variable(c, depth + 1)) if depth < 2 else None
@@ -906,7 +911,7 @@ class Game:
         """A string drawn on screen, or None if it has blanks filled in from
         values that change while the screen is drawn (so what we would read
         now need not be what was drawn)."""
-        if not valid(addr):
+        if not readable(addr):
             return None
         raw = self.m.read(addr, 400)
         shaky = []
@@ -921,7 +926,7 @@ class Game:
     def variable(self, code, depth=0):
         """The words a text box control code stands for, or None."""
         if code in STRING_VARS:
-            return self.string_at(self.m.ptr(STRING_VARS[code]), depth)
+            return self.string_at(self.m.lptr(STRING_VARS[code]), depth)
         if code in MSGID_VARS:
             return self.message(self.m.u32(MSGID_VARS[code]))
         if code in NUMBER_VARS:
@@ -1023,12 +1028,90 @@ class Game:
         return items
 
     def port_settings(self, host):
-        """The port's Settings screen: (page, row, rows, label, value, hint) while open."""
-        return None
+        """The port's Settings screen (host/settingsmenu.c), from the field menu's SETTINGS:
+        (page, row, rows, label, value, hint) while open. Its statics are in colosseum.exe's
+        .bss: sel[4] (each page's row), then page, and open_ (found by watching them change).
+        The rows are the port's own (host/settings.c, kept in xd.py for both games); their
+        values are what the game wrote to its settings file as they changed, or else what
+        the launcher started it with."""
+        from . import xd as _xd
+        try:
+            secs = host._writable_sections()
+            bss = max(secs, key=lambda s: s[1])[0] if secs else 0
+            if not bss:
+                return None
+            raw = host.proc.raw(bss + PORT_SET_SEL, 0x30)
+        except Exception:
+            return None
+        page = struct.unpack_from("<i", raw, 0x10)[0]
+        is_open = struct.unpack_from("<i", raw, 0x2C)[0]
+        if is_open != 1 or not 0 <= page < len(_xd.PORT_PAGES):
+            return None
+        row = struct.unpack_from("<i", raw, page * 4)[0]
+        prefs = dict(_xd._launcher_settings())
+        live = self._live_settings(host)
+        prefs.update(live)
+        rows = [r for r in _xd.PORT_ROWS[page] if not r[3] or r[3](prefs)]
+        if not 0 <= row < len(rows):
+            return _xd.PORT_PAGES[page], row, len(rows), "row %d" % (row + 1), "", ""
+        sid, label, hint, _ = rows[row]
+        if sid in live:
+            v = live[sid]
+            value = ("On" if v else "Off") if isinstance(v, bool) else (
+                "%s percent" % v if sid.startswith("volume") else str(v))
+        else:
+            value = _xd._setting_value(sid, prefs)
+        if not value:
+            value = {"coopRoom": "Open room, press A", "coopPublic": "Off"}.get(sid, "")
+        return _xd.PORT_PAGES[page], row, len(rows), label, value, hint
+
+    def _live_settings(self, host):
+        """The settings changed on the Settings screen so far (the file the game writes them
+        to as they change, named in its COLO_SETTINGS_SAVE)."""
+        import json, os
+        from .hostui import process_env
+        path = getattr(self, "_settings_file", None)
+        if path is None:
+            path = self._settings_file = process_env(host.proc).get("COLO_SETTINGS_SAVE", "")
+        if not path:
+            return {}
+        cache = getattr(self, "_live_cache", (None, {}))
+        try:
+            stamp = os.path.getmtime(path), os.path.getsize(path)
+        except OSError:
+            return cache[1]
+        if stamp == cache[0]:
+            return cache[1]
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return cache[1]          # (caught while being written: the last good one)
+        out = {}
+        for k, v in data.items():
+            # (the file has the values as the screen names them: "4x", "60", "On")
+            if isinstance(v, str) and v in ("On", "Off"):
+                v = v == "On"
+            out[k] = v
+        self._live_cache = (stamp, out)
+        return out
 
     def menu_key_extra(self, window):
         """Something else that changes what a menu shows (a row kept outside the window)."""
+        if window.get("menu") == SUMMARY_MENU:
+            # the moves page's own cursor: looking at the moves one at a time, or moving one
+            # (and up and down show the next Pokemon: the one shown, by its personality value)
+            mon = self.m.ptr(SUMMARY_MON_PTR)
+            pid = self.m.u32(mon + 4) if mon else 0
+            return (self.m.u8(SUMMARY_MODE), self.m.u8(FORGET_ROW), self.m.u8(SUMMARY_MOVE_FROM), mon, pid)
         return None
+
+    def move_text(self, move):
+        """A move's description, as the summary shows it (its battle effect)."""
+        base = self.m.lptr(MOVE_TABLE[1])
+        if not base or not move:
+            return ""
+        return self.message(self.m.u32(base + move * MOVE_ROW + 0x2C))
 
     def menu_labels(self, window):
         """All the entries' labels of a window's menu (for filtering)."""
@@ -1192,7 +1275,7 @@ class Game:
         return None
 
     def species_abilities(self, species):
-        base = self.m.ptr(SPECIES_TABLE[1])
+        base = self.m.lptr(SPECIES_TABLE[1])
         if not base:
             return []
         a1, a2 = self.m.read(base + species * SPECIES_TABLE[2] + 0x32, 2)
@@ -1520,7 +1603,7 @@ class Game:
         """(species, place in the list, how many) in the Strategy Memo, or None."""
         species = self.m.u16(MEMO_SPECIES)
         index, count = self.m.u32(MEMO_INDEX), self.m.u32(MEMO_COUNT)
-        if not 0 < species <= 411 or not 0 <= index < count <= 500:
+        if not 0 < species <= 1200 or not 0 <= index < count <= 1200:
             return None
         return species, index, count
 
@@ -1634,6 +1717,28 @@ class Game:
                          else "Holding nothing")
             return ". ".join(words) + "."
         if page == 1:
+            mode, row = self.m.u8(SUMMARY_MODE), self.m.u8(FORGET_ROW)
+            count = len(mon["move_ids"])
+            if mode in (3, 4) and 0 <= row < count:
+                move, pp = mon["move_ids"][row]
+                words = self.describe_move(move, pp)
+                text = self.move_text(move)
+                if text and text != "Message is not set":
+                    words += ". " + text.strip().rstrip(".")
+                words += ". %d of %d" % (row + 1, count)
+                if mode == 4:
+                    start = self.m.u8(SUMMARY_MOVE_FROM)
+                    if start == row:
+                        words = "Moving %s. Up and down to choose its new place, A to put it there, B to stop. %s" % (
+                            self.move_name(move), words)
+                    elif 0 <= start < count:
+                        words = "Swap with %s: %s" % (self.move_name(mon["move_ids"][start][0]), words)
+                prev = getattr(self, "_summary_move_mode", None)
+                if prev != mode and mode == 3 and prev != 4:
+                    words = "Up and down to look at each move, A to move one, B to go back. " + words
+                self._summary_move_mode = mode
+                return words
+            self._summary_move_mode = mode
             moves = [self.describe_move(mv, pp) for mv, pp in mon["move_ids"]]
             return "Moves. " + ". ".join(moves) + "." if moves else "Moves. None."
         if page == 2:
@@ -1685,7 +1790,7 @@ class Game:
 
     def species_types(self, species):
         """The type names of a species, from the game's own table."""
-        base = self.m.ptr(SPECIES_TABLE[1])
+        base = self.m.lptr(SPECIES_TABLE[1])
         if not base:
             return []
         t1, t2 = self.m.read(base + species * SPECIES_TABLE[2] + 0x30, 2)
@@ -1776,8 +1881,8 @@ class Game:
         if not names:
             names = {}
             count_ptr, base_ptr, size, name_off = MOVE_TABLE
-            counter = self.m.ptr(count_ptr)
-            base = self.m.ptr(base_ptr)
+            counter = self.m.lptr(count_ptr)
+            base = self.m.lptr(base_ptr)
             if counter and base:
                 n = min(self.m.u32(counter), 1000)
                 raw = self.m.read(base, n * size)
@@ -1787,7 +1892,7 @@ class Game:
         return names.get(msg, 0)
 
     def move_info(self, move):
-        base = self.m.ptr(MOVE_TABLE[1])
+        base = self.m.lptr(MOVE_TABLE[1])
         if not base:
             return None
         row = self.m.read(base + move * MOVE_ROW, MOVE_ROW)
@@ -2123,7 +2228,7 @@ class Game:
 
     def _common_table(self, spec):
         count_ptr, data_ptr, size = spec
-        counter = self.m.ptr(count_ptr)
+        counter = self.m.lptr(count_ptr)
         base = self.m.ptr(data_ptr)
         if not counter or not base:
             return []
@@ -2215,6 +2320,26 @@ class Game:
         except Exception:
             pass
         return (False,) * count
+
+    def script_door_label(self, region, points):
+        """XD: a door opened by the area's own script as you walk in, or None."""
+        return None
+
+    def hud_words(self, window):
+        return None
+
+    # XD: what using a thing from the bag on a Pokemon did (the port draws that box itself).
+    RESULT_TEMPLATES = ()
+
+    def use_snapshot(self, position):
+        return None
+
+    def use_result(self, snap):
+        return None
+
+    def door_check_of_listed_door(self, region, points):
+        """XD: a door's "check" spot whose doorway is listed already (as "door to lab")."""
+        return False
 
     def nav(self):
         """(NavGrid of the room's walls, [door and exit trigger lines])."""
@@ -2904,6 +3029,25 @@ class Game:
             out.append((x, y, z, item, raw[0] >> 5))
         return out
 
+    @staticmethod
+    def _walk_through(grid, spots):
+        """True when a thing to check stands where you can walk straight through it from
+        front to back (a door shown open now): checked at the middle of each of its faces."""
+        for sx, sz, fx, fz in spots:
+            nx, nz = sx - fx, sz - fz
+            length = math.hypot(nx, nz)
+            if length < 1:
+                return False
+            nx, nz = nx / length, nz / length
+            try:
+                for k in range(-8, 9, 2):
+                    c, r = grid.cell(fx + nx * k, fz + nz * k)
+                    if not grid.free(c, r, grid.blocked):
+                        return False
+            except Exception:
+                return False
+        return True
+
     def things(self):
         """What can be walked to in this room besides exits and people:
         [(kind, label, (x, y, z[, facing degrees]), spots)].
@@ -2943,6 +3087,10 @@ class Game:
                     spots.append((tx + nx / flat * 11, tz + nz / flat * 11, tx, tz))
                 if not spots:
                     spots = [(cx, cz, cx, cz)]
+                elif profile.XD and grid is not None and self._walk_through(grid, spots):
+                    continue      # a door standing open (you walk right through it): nothing to check
+                if profile.XD and self.door_check_of_listed_door(region, points):
+                    continue      # the same door is listed as a way in
                 label = self.object_name(here, region, points[(3, region)]) \
                     or learned_thing(here, cx, cz) or "object"
                 out.append(("object", label, (cx, cy, cz), spots))
@@ -2963,6 +3111,10 @@ class Game:
                 if not label:
                     continue
                 passage = None
+            elif fn not in DOOR_FNS and profile.XD and self.script_door_label(region, points):
+                # A door the area's own script opens as you walk in ("labo_door_open"):
+                # the HQ Lab's front door.
+                label = self.script_door_label(region, points)
             elif fn not in DOOR_FNS or region in inner:
                 continue
             elif dest == WORLD_MAP_ROOM or (profile.XD and (dest == 0 or dest >= 0x300)):
@@ -3015,6 +3167,25 @@ class Game:
             if passage is not None:
                 passages.extend((i, passage) for i in range(first, len(out)))
         self._name_passages(here, out, passages)
+        if profile.XD and LOCKED.get(here):
+            # A door you can only get to through a door noted as locked: say so, rather than
+            # leading you to the locked door (Kaminko's upper basement, on the first visit).
+            try:
+                hero = self.hero()
+                walk = self.walk_map((hero[0], hero[2]), hero[1]) if hero else None
+            except Exception:
+                walk = None
+            if walk:
+                near = [(dx, dz) for dx in (0, -3, 3, -6, 6) for dz in (0, -3, 3, -6, 6)]
+                for i, (kind, label, pos, spots) in enumerate(out):
+                    if kind not in ("door", "object"):
+                        continue
+                    places = [(sp[0], sp[1]) for sp in spots] if kind == "object" and spots \
+                        else [(pos[0], pos[2])]
+                    if not any(self.can_walk(walk, (px + dx, pz + dz))
+                               for px, pz in places for dx, dz in near):
+                        # (a floor in parts joined by lifts looks the same: say only what is known)
+                        out[i] = (kind, label + ", out of reach from here", pos, spots)
         for i, (kind, label, pos, spots) in enumerate(out):
             if kind == "door":
                 for nx, nz, note in DOOR_NOTES.get(here, ()):
@@ -3022,7 +3193,12 @@ class Game:
                         out[i] = (kind, label + ", " + note, pos, spots)
                         break
         for x, y, z, item, model in self.treasures():
-            out.append(("treasure", "item box" if model == 1 else "item", (x, y, z),
+            if model == 1:
+                label = "item box"
+            else:
+                name = self.item_name(item) if item else ""
+                label = ("item, %s" % name) if name and not name.startswith("item ") else "item"
+            out.append(("treasure", label, (x, y, z),
                         [(x + dx * 14, z + dz * 14, x, z)
                          for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]))
         return out
@@ -3113,7 +3289,7 @@ def _clusters(tris, gap):
 
 def parse_pokemon(raw):
     species = struct.unpack(">H", raw[0:2])[0]
-    if species == 0 or species > 411:
+    if species == 0 or species > 1200:      # (the PC port adds later generations past 411)
         return None
     moves = []
     move_ids = []

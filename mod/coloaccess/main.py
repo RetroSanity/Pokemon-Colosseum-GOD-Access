@@ -24,7 +24,7 @@ from . import game as game_mod
 from .beacon import Beacon
 from .sound3d import Space3D
 from .autowalk import AutoWalker, WAYS
-from .hostui import HostUI, HEROES, STARTER_INFO, STARTER_LEVEL, STARTER_HEADINGS, STARTER_HINT
+from .hostui import HostUI, SavePicker, HEROES, STARTER_INFO, STARTER_LEVEL, STARTER_HEADINGS, STARTER_HINT
 from .describe import Descriptions, page_number
 from .capture import Capturer
 
@@ -92,6 +92,27 @@ BROADCASTERS = {"VENUS"}     # people heard on TV in scenes, not standing nearby
 PAUSE_WRAPS = False               # XD's pause menu goes round by itself (top to bottom and back)
 CURSOR_AT = (0x95, 1)             # where a window keeps its cursor: offset, bytes
 BUMP_RADIUS = 4.5                # how big a thing you walked into is taken to be
+BUMPS_FILE = profile.user("learned_obstacles.json")
+DEV_AIM_FLAG = os.path.join(profile.CODE_ROOT, "dev", "aim_on.txt")
+DEV_AIM_FILE = os.path.join(profile.CODE_ROOT, "dev", "results", "aim.json")
+
+
+def load_bumps():
+    """Things walked into that the walls don't show, by area, kept between sessions."""
+    try:
+        with open(BUMPS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return {int(k): [tuple(p) for p in v] for k, v in data.items()}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def save_bumps(bumps):
+    try:
+        with open(BUMPS_FILE, "w", encoding="utf-8") as fh:
+            json.dump({str(k): [[round(x, 1), round(z, 1)] for x, z in v] for k, v in bumps.items() if v}, fh)
+    except (OSError, TypeError):
+        pass
 
 # Areas that are menus, the title or its demo, not story scenes: no pictures there.
 NOT_SCENES = {None, 0xFFFF, 900, 911, 912, 919, 924, 929, 0x39A, 0x384, 0x39C, 0x3A1}
@@ -114,6 +135,8 @@ PICKER_ROOMS = {929}        # where the port's "Who will you play as?" is looked
 NAME_HELP = "D-pad to choose, A to type, X for %s letters, B to delete, Start when done."
 LEVEL_UP_MENU = 81          # the box of stats after "grew to level"
 BAG_MENU = 89               # the bag (see game.bag)
+TARGET_MENU = 255           # who a move is aimed at (XD: 92)
+HUD_WINDOWS = set()         # signs that hold you until A (XD: 151, new e-mail): said when they come up
 TEXT_BOX_MENUS = {16, 64, 80}   # the boxes dialogue and battle messages are written in
 YES_NO_MENUS = {17, 18}         # the YES / NO boxes that answer a question
 SHOP_LIST = 96              # a shop's things to buy
@@ -170,6 +193,21 @@ def foreground_title():
 
 
 DNA_FILE = profile.user("dna_samples.json")     # what the Lab's DNA samples turned out to be
+
+def in_front_of(point, spot):
+    """Whether a place to stand is in front of a thing's face, a little way out (from
+    the thing's spot: (stand x, stand z, face x, face z), 11 out from the face)."""
+    sx, sz, fx, fz = spot
+    nx, nz = sx - fx, sz - fz
+    length = math.hypot(nx, nz)
+    if length < 1:
+        return True
+    nx, nz = nx / length, nz / length
+    dx, dz = point[0] - fx, point[1] - fz
+    out = dx * nx + dz * nz
+    side = abs(dx * nz - dz * nx)
+    return 6 <= out <= 17 and side <= 9
+
 
 class Keys:
     """Edge-triggered key presses, only while the game (or this window) is in front."""
@@ -244,7 +282,7 @@ class App:
         self._path = None          # corners on the way to the beeping target
         self._path_for = None
         self._path_at = 0.0
-        self._bumps = {}                 # area -> [(x, z)] things walked into while led
+        self._bumps = load_bumps()       # area -> [(x, z)] things walked into while led (kept)
         self._auto_bumps = []            # guesses made while auto walking (forgotten each walk)
         self._short_end = None           # where the way to the thing stops short of it
         self._corner_cue = 0.0
@@ -343,9 +381,24 @@ class App:
         active = set()
         now = time.monotonic()
         self._dialogue_ptrs = set()
+        due = getattr(self, "_use_due", None)
+        if due and now >= due[0]:
+            self._use_due = None
+            words = self.game.use_result(due[1])
+            if words:
+                self.say(words)
         for addr, msg_id, start, page, cur, shared in self.game.message_works():
             if shared:
                 continue      # its text is picked up by watch_screen instead
+            if msg_id in self.game.RESULT_TEMPLATES:
+                # Something was used on a Pokemon: say what it did (once its HP has moved).
+                if self.seen_pages.get(addr) != (msg_id, page):
+                    self.seen_pages[addr] = (msg_id, page)
+                    snap = getattr(self, "_use_snap", None)
+                    if snap:
+                        self._use_due = (now + 0.8, snap)
+                active.add(addr)
+                continue
             self._last_box_seen = now
             active.add(addr)
             self._dialogue_ptrs.add(start)
@@ -382,9 +435,12 @@ class App:
                 continue
             if checking:
                 self.learn_thing(text)
-            learning = re.match(r"^(.+?) is trying to learn (.+?)\.?$", text or "")
+            learning = re.match(r"^(.+?) is trying to learn (.+?)\.?$", text or "") or \
+                re.match(r"^(.+?) wants to learn the move (.+?)\.?$", text or "")
             if learning:
                 self.game.learning = learning.group(1).strip()   # for the move to forget
+                self.game.learning_move = learning.group(2).strip()
+                self.game.learning_at = time.monotonic()
             joined = re.match(r"^([A-Z][A-Za-z.'\- ]{0,18}) became a partner!", text or "")
             if joined:
                 self.add_companion(joined.group(1))
@@ -609,9 +665,79 @@ class App:
                                  "B to leave. ")
         self._pm_cursor = cursor
 
+    def watch_hud(self, active):
+        """Say when a sign pops up that you can walk about with (XD's new e-mail)."""
+        up = active in HUD_WINDOWS
+        if up and not getattr(self, "_hud_up", False):
+            words = self.game.hud_words(active)
+            if words:
+                self.say(words, interrupt=False)
+        self._hud_up = up
+
+    def watch_sort(self, active, windows):
+        """A list sorted with L and R (XD's Shadow Monitor): which column it is sorted by.
+        The game keeps that out of reach, so the presses are counted (it starts on the
+        first column each time the list opens)."""
+        menu = getattr(self.game, "SORT_MENU", None)
+        if menu is None or active != menu:
+            if active != menu and getattr(self.game, "sort_open", False) and \
+                    active not in getattr(self.game, "SORT_KEEP", ()):
+                self.game.sort_open = False
+            return
+        if not getattr(self.game, "sort_open", False):
+            self.game.sort_open = True
+            self.game.sort_column = 0
+        keys = getattr(self, "_sort_keys", {})
+        edges = {}
+        for name, vk in (("L", 0x51), ("R", 0x45)):      # the keyboard's L and R: Q and E
+            down = bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+            edges[name] = down and not keys.get(name)
+            keys[name] = down
+        self._sort_keys = keys
+        pressed = getattr(self, "_pad_pressed", 0)
+        self._pad_pressed = 0
+        step = 0
+        if edges["R"] or pressed & gpad.RT:
+            step = 1
+        elif edges["L"] or pressed & gpad.LT:
+            step = -1
+        if not step or not game_in_front():
+            return
+        columns = self.game.SORT_COLUMNS
+        self.game.sort_column = (self.game.sort_column + step) % len(columns)
+        words = "Sorted by %s." % columns[self.game.sort_column]
+        w = next((w for w in windows if w["menu"] == menu), None)
+        self.game._monitor_at = time.monotonic()     # (no list heading again, just the row)
+        row = self.game.menu_label(w) if w else None
+        self.say("%s %s" % (words, row) if row else words, interrupt=True)
+
     def watch_menus(self):
         windows = self.game.windows()
         active = self.game.active_window_id()
+        # Whose turn it is to choose in a battle: back on the choices straight after the
+        # moves (no battle text between) means the next of yours is choosing.
+        prev = getattr(self, "_prev_active", None)
+        self.watch_sort(active, windows)
+        self.watch_hud(active)
+        if active != prev and prev == TARGET_MENU:
+            self._target_left_at = time.monotonic()
+        # The moves come back for a moment after a target is chosen (the turn goes on):
+        # said only if they stay up (B pressed in the target box).
+        defer = getattr(self, "_move_defer", None)
+        if defer and time.monotonic() >= defer[3]:
+            self._move_defer = None
+            if active == MOVE_MENU and self.seen_cursor.get(defer[0]) == defer[1]:
+                self.say(defer[2], interrupt=True)
+        if active != prev:
+            if active == BATTLE_MENU and prev in (MOVE_MENU, TARGET_MENU) and \
+                    getattr(self, "_page_at", 0) < getattr(self, "_move_at", 0):
+                self.game.chooser_index = getattr(self.game, "chooser_index", 0) + 1
+                self.seen_cursor.pop(next((w["addr"] for w in windows if w["menu"] == BATTLE_MENU), None), None)
+                self._command_at = time.monotonic()
+                self._chooser_bumped = True
+            if active in (MOVE_MENU, TARGET_MENU):
+                self._move_at = time.monotonic()     # (a move, or who a ball or move is aimed at)
+            self._prev_active = active
         present = set()
         for w in windows:
             if w["state"] != 7 or w["closing"] or w["menu"] != active:
@@ -653,6 +779,8 @@ class App:
             self._cursor_moved = time.monotonic()
             if w["menu"] == PARTY_MENU:
                 self.game.party_position = w["top"] + w["cursor"]   # for the summary screen
+                if self.game.RESULT_TEMPLATES:
+                    self._use_snap = self.game.use_snapshot(w["top"] + w["cursor"])
             if w["menu"] == BATTLE_MENU:
                 self.game.fighting = True            # a battle is on (its party screen too)
             elif w["menu"] == PAUSE_MENU or w["menu"] in PAUSE_MENUS:
@@ -675,7 +803,17 @@ class App:
                 if 0 <= key[1] < 4:
                     label = "%s, %s" % (label, corner[key[1]])
                 if first:
-                    # Whose turn it is to choose, and how it's doing.
+                    # Whose turn it is to choose: in a double battle the second of yours
+                    # chooses right after the first, with no battle text in between.
+                    now = time.monotonic()
+                    if getattr(self, "_chooser_bumped", False):
+                        self._chooser_bumped = False      # (counted as it came back)
+                    elif getattr(self, "_page_at", 0) > getattr(self, "_command_at", 0) or \
+                            now - getattr(self, "_command_at", 0) > 60:
+                        self.game.chooser_index = 0
+                    else:
+                        self.game.chooser_index = getattr(self.game, "chooser_index", 0) + 1
+                    self._command_at = now
                     me = self.game.choosing_mon()
                     if me:
                         label = "%s, %d of %d HP: %s" % (me["nickname"] or me["species"],
@@ -718,6 +856,10 @@ class App:
                 heading = self.game.message(MENU_HEADINGS[w["menu"]])
                 if heading:
                     label = "%s %s" % (heading, label)
+            if label and first and w["menu"] == MOVE_MENU and \
+                    time.monotonic() - getattr(self, "_target_left_at", 0) < 0.5:
+                self._move_defer = (w["addr"], key, label, time.monotonic() + 0.4)
+                continue
             if label:
                 # A menu that has just opened (like YES and NO after a
                 # question) waits for the question to be read out; moving
@@ -924,16 +1066,32 @@ class App:
                 kept.append(t[2])
             merged.append(t)
         found = merged
-        labels = [t[1] or t[0] for t in found]
+        # A thing that can't be reached from here keeps its name's number all the same:
+        # count and number by the name, then say it's out of reach after the number.
+        reach = ", out of reach from here"
+        tails = [reach if (t[1] or "").endswith(reach) else "" for t in found]
+        labels = [(t[1] or t[0])[:-len(reach)] if tail else (t[1] or t[0])
+                  for t, tail in zip(found, tails)]
         counts, seen = {}, {}
         for label in labels:
             counts[label] = counts.get(label, 0) + 1
-        out = []
+        # Same-named things get numbers that stay put as you move (by where they are in the
+        # area, not by how near they are), so "door 2" is always the same door here.
+        order = {}
         for (kind, label, pos, near, face), text in zip(found, labels):
             if counts[text] > 1 or label is None:
+                order.setdefault(text, []).append((round(pos[2]), round(pos[0])))
+        for text in order:
+            order[text].sort()
+        out = []
+        for (kind, label, pos, near, face), text, tail in zip(found, labels, tails):
+            if counts[text] > 1 or label is None:
+                spots = order[text]
+                key = (round(pos[2]), round(pos[0]))
+                number = spots.index(key) + 1 if key in spots else seen.get(text, 0) + 1
                 seen[text] = seen.get(text, 0) + 1
-                text = "%s %d" % (text, seen[text])
-            out.append((text, pos, near, face, kind))
+                text = "%s %d" % (text, number)
+            out.append((text + tail, pos, near, face, kind))
         return out
 
     def describe_target(self, target):
@@ -953,9 +1111,47 @@ class App:
         if self._highlight is None:
             self.speech.say("Nothing picked. Hold the left bumper and use the D-pad first.", interrupt=True)
             return
+        sign = self.game.active_window_id()
+        if sign in HUD_WINDOWS:
+            self.speech.say(self.game.hud_words(sign) or "Press A first.", interrupt=True)
+            return
         self._target = self._highlight
         self._beacon_done = None
-        self.speech.say("Beeping to " + self.describe_target(self._target), interrupt=True)
+        words = "Beeping to " + self.describe_target(self._target)
+        hero = self.game.hero()
+        self._no_way_for = None
+        if hero and self.no_way(self._target, hero):
+            self._no_way_for = self._target
+            words += (" No way there was found from here: it may be through a building, behind a door "
+                      "that only opens from the other side, or reached from another floor. The beeps "
+                      "point straight at it.")
+        self.speech.say(words, interrupt=True)
+
+    def no_way(self, target, hero):
+        """True if the way to the target can't be found from where you are (so the beeps can
+        only point straight at it)."""
+        pos = target[1]
+        if math.hypot(pos[0] - hero[0], pos[2] - hero[2]) <= 12:
+            return False
+        try:
+            path = self.plan_path(target, hero)
+        except Exception:
+            return False
+        if path is None:
+            return False
+        if path == []:
+            grid, _ = self.game.nav()
+            if grid is None or not grid.through_wall((hero[0], hero[2]), (pos[0], pos[2])):
+                return False          # (straight there)
+        end = path[-1] if path else (hero[0], hero[2])
+        short = math.hypot(end[0] - pos[0], end[1] - pos[2])
+        stuck_here = math.hypot(end[0] - hero[0], end[1] - hero[2]) < 5
+        kind = target[4] if len(target) > 4 else ""
+        if kind in ("someone", "object") and short < 22:
+            return False
+        if kind == "door":
+            short -= 25
+        return short > 12 and stuck_here
 
     def note_dna(self, name):
         """Remember what a DNA sample was (the Lab's code lock wants the three)."""
@@ -1056,18 +1252,50 @@ class App:
             return
         if any(", on a %s level" % w in (self._highlight[0] or "") for w in ("higher", "lower", "separate")):
             way = self.passage_towards(self._highlight)
-            if way is None:
+            if way is not None:
+                self._highlight = way
+                prefix = "That's on another level. First, "
+            elif (self._highlight[4] if len(self._highlight) > 4 else "") == "door":
+                # A way out down (or up) a flight of stairs the map can't follow (the shop's
+                # stairs down to the first floor): head for it all the same.
+                prefix = ""
+            else:
                 self.speech.say("That's on another level, and there's no way there from here. "
                                 "Look for stairs or a door that leads up or down.", interrupt=True)
                 return
-            self._highlight = way
-            prefix = "That's on another level. First, "
         else:
             prefix = ""
-        # No way there at all (shut in behind a door that opens from the other side, say):
-        # say so instead of walking into the wall.
+        if (self._highlight[0] or "").endswith(", behind a locked door"):
+            self.speech.say("Can't get there yet: the way to it is through a locked door.", interrupt=True)
+            return
+        # One of several ways out to the same place (a town's exits to the world map) that
+        # can't be reached from here, behind a wall: take another of them that can be.
         hero = self.game.hero()
         target = self._highlight
+        if hero and len(target) > 4 and target[4] == "door" and target[0][-1:].isdigit() \
+                and target[0].startswith("exit to world map"):
+            # (exits to the world map all go to the same place; other doors with one name
+            # may not, so those are never swapped for another)
+            base = target[0].rstrip("0123456789").rstrip()
+            def way(t):
+                try:
+                    r = self.game.route((hero[0], hero[2]), (t[1][0], t[1][2]), partial=False,
+                                        start_y=hero[1], goal_y=t[1][1])
+                except Exception:
+                    return None
+                if r is None:
+                    return None
+                return sum(math.hypot(b[0] - a[0], b[1] - a[1])
+                           for a, b in zip([(hero[0], hero[2])] + list(r), list(r)))
+            if way(target) is None:
+                others = [(way(t), t) for t in self.targets()
+                          if t[0].rstrip("0123456789").rstrip() == base and t[0] != target[0]]
+                others = [o for o in others if o[0] is not None]
+                if others:
+                    target = min(others, key=lambda o: o[0])[1]
+                    self._highlight = target
+        # No way there at all (shut in behind a door that opens from the other side, say):
+        # say so instead of walking into the wall.
         if hero:
             pos = target[1]
             dist = math.hypot(pos[0] - hero[0], pos[2] - hero[2])
@@ -1132,7 +1360,20 @@ class App:
         if now - aw["since"] > 1.0:
             aw["stuck"] += 1
             if aw["stuck"] > 5:
-                self.stop_auto_walk("Auto walk can't get any further. Something is in the way.")
+                # Someone standing right in the way (a Pokémon wandering at the top of the
+                # stairs, say): say who, as they may move off.
+                near = []
+                try:
+                    near = sorted((math.hypot(p[0] - hero[0], p[2] - hero[2]), p[3])
+                                  for p in self.game.people()
+                                  if p[3] and not 0x65 <= p[4] < 0x70)    # (not someone following you)
+                except Exception:
+                    pass
+                if near and near[0][0] < 12:
+                    self.stop_auto_walk("Auto walk can't get any further: %s is in the way. "
+                                        "Wait a moment for them to move, then try again." % near[0][1])
+                else:
+                    self.stop_auto_walk("Auto walk can't get any further. Something is in the way.")
                 return
             way = self.walker.way if self.walker.way is not None else 0
             angle = WAYS[way][0]
@@ -1180,6 +1421,8 @@ class App:
         del bumps[:-40]
         logging.info("remembered something in the way at %.1f %.1f (area %s)", bx, bz, self.room)
         self._path_at = 0.0
+        if not auto:
+            save_bumps(self._bumps)
 
     def cycle_target(self, step):
         found = self.targets()
@@ -1278,7 +1521,13 @@ class App:
                              key=lambda p: math.hypot(p[0] - hero[0], p[1] - hero[2]))
                 good = [p for p in own if g.can_walk(walk, p, pos[1] if len(pos) > 2 else None)]
                 if kind == "treasure" or not good:
-                    good = g.stand_spots(pos, walk=walk) or good
+                    near = g.stand_spots(pos, walk=walk) or []
+                    if kind == "object" and spots:
+                        # Something on a wall (a note, a door's sign) is only checked from
+                        # in front of it, a little way out: not from right up against it
+                        # or from the side.
+                        near = [p for p in near if any(in_front_of(p, sp) for sp in spots)]
+                    good = near or good
                 goals = good or None
                 if goals:
                     break
@@ -1326,7 +1575,11 @@ class App:
         route = None
         # The whole way to the nearest place that can be reached; failing all of them,
         # as near as can be got to the nearest.
-        for goal, partial in [(goal, False) for goal in goals] + [(goals[0], True)]:
+        tries = [(goal, False, blocks) for goal in goals]
+        if blocks:
+            # (something remembered in the way may have moved since: without them too)
+            tries += [(goal, False, []) for goal in goals]
+        for goal, partial, blocks in tries + [(goals[0], True, blocks)]:
             try:
                 route = g.route((hero[0], hero[2]), goal, people=people, blocks=blocks,
                                 own=door, partial=partial, start_y=hero[1],
@@ -1348,11 +1601,11 @@ class App:
         direction to go, higher when it is ahead of you."""
         g = self.game
         target = self._target
-        if self.walker.walking and (target is None or target is self._beacon_done
-                                    or g.active_window_id() != 0):
+        busy = g.active_window_id() != 0
+        if self.walker.walking and (target is None or target is self._beacon_done or busy):
             self.walker.stop()               # someone talking, a scene, a menu: stop walking
         if (target is None or target is self._beacon_done or self._list_open
-                or g.active_window_id() != 0
+                or busy
                 or not game_in_front()):
             self.guide_quiet()
             if self.walker.walking:
@@ -1393,6 +1646,12 @@ class App:
                 gx, gz = min(goals or [(s[0], s[1]) for s in spots],
                              key=lambda p: math.hypot(p[0] - hero[0], p[1] - hero[2]))
                 arrive = 8
+                if self.walker.walking and kind == "object":
+                    # Walking there: end in front of it, where pressing A checks it
+                    # (near enough to the place but up against it doesn't).
+                    arrive = 4
+                    if any(in_front_of((hero[0], hero[2]), sp) for sp in spots):
+                        arrive = 8
         else:
             gx, gz = pos[0], pos[2]
             arrive = near or 12
@@ -1413,7 +1672,7 @@ class App:
         if push and push[0] is target:
             # At a doorway: keep walking on through it for a moment (going through changes
             # the area, which ends all this). Still here after that: it didn't open.
-            if self.walker.walking and time.monotonic() - push[1] < 2.0:
+            if self.walker.walking and time.monotonic() - push[1] < 4.0:
                 up, right = self.screen_axes(hero)
                 dx, dz = push[2][0] - hero[0], push[2][1] - hero[2]
                 self.walker.steer(dx * up[0] + dz * up[1], dx * right[0] + dz * right[1])
@@ -1508,12 +1767,44 @@ class App:
                     return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
             return line[-1]
 
+        # Someone stepped onto the way ahead since it was worked out: work it out again.
+        if now - getattr(self, "_people_check", 0) > 0.5 and now - self._path_at > 2.0:
+            self._people_check = now
+            ahead_pts = [(hero[0], hero[2])] + [line[k] for k in range(1, len(line))
+                                                if along < cum[k] < along + 60]
+            ahead_pts.append(point_at(along + 60))
+            for p in g.people():
+                if math.hypot(p[0] - pos[0], p[2] - pos[2]) < 3:
+                    continue          # (the one you are going to)
+                for a, b in zip(ahead_pts, ahead_pts[1:]):
+                    sx, sz = b[0] - a[0], b[1] - a[1]
+                    l2 = sx * sx + sz * sz or 1e-9
+                    t = max(0.0, min(1.0, ((p[0] - a[0]) * sx + (p[2] - a[1]) * sz) / l2))
+                    if math.hypot(p[0] - a[0] - sx * t, p[2] - a[1] - sz * t) < 4.0 \
+                            and math.hypot(p[0] - hero[0], p[2] - hero[2]) > 3:
+                        self._path_at = 0.0
+                        break
         grid = g.nav()[0]
-        ax, az = point_at(along + 10.0)
-        if grid is not None and not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
-            ax, az = point_at(along + 5.0)
-            if not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
-                ax, az = onto if off > 2 else point_at(along + 3.0)
+        if len(line) == 2 and grid is not None and grid.through_wall(line[0], line[1]):
+            grid = None       # no way found there: point straight at it (no going back and forth)
+        if self.walker.walking:
+            ax, az = point_at(along + 10.0)
+            if grid is not None and not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
+                ax, az = point_at(along + 5.0)
+                if not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
+                    ax, az = onto if off > 2 else point_at(along + 3.0)
+        else:
+            # Walking yourself: the beeps come from the way's next corner (a waypoint), so
+            # walking straight at them keeps you on a line the way has found clear of
+            # walls, fences and people. Within a few steps of it (or past it), the one after.
+            j = next((k for k in range(1, len(line)) if cum[k] > along + 4.0), len(line) - 1)
+            ax, az = line[j]
+            if grid is not None and not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
+                # Wandered off the way, with something between you and the waypoint: back
+                # onto the way first.
+                ax, az = point_at(along + 5.0)
+                if not grid.clear_between((hero[0], hero[2]), (ax, az), slack=3):
+                    ax, az = onto if off > 2 else point_at(along + 3.0)
         # A turn: passing one of the way's corners gives a quick soft double tick.
         for j in range(1, len(line) - 1):
             corner = line[j]
@@ -1527,6 +1818,16 @@ class App:
                     else:
                         self.beacon.cue("corner")
         left = cum[-1] - along + off
+        if os.path.exists(DEV_AIM_FLAG):
+            # (dev: where the beeps are coming from, for testing the way as a player would)
+            try:
+                up, right = self.screen_axes(hero)
+                with open(DEV_AIM_FILE, "w", encoding="utf-8") as fh:
+                    json.dump({"aim": [ax, az], "hero": [hero[0], hero[2]], "left": left,
+                               "up": list(up), "right": list(right), "t": now,
+                               "line": [list(p) for p in line]}, fh)
+            except Exception:
+                pass
         dx, dz = ax - hero[0], az - hero[2]
         aim = math.hypot(dx, dz) or 1.0
         # From the way you are facing (as in Resident Access): in front, behind or to either
@@ -1610,6 +1911,8 @@ class App:
         target = self._target
         if target is None or target is self._beacon_done or self.scene_going():
             return
+        if target is getattr(self, "_no_way_for", None):
+            return            # (heading straight at it through walls: nothing to learn)
         # Only when you were walking and came to a stop: pushing without moving at all can
         # just mean the game has taken over (a scene starting), not that something is there.
         if time.monotonic() - getattr(self, "_stepped", -99) > 1.2:
@@ -1619,6 +1922,17 @@ class App:
         wx = (up[0] * sy + right[0] * sx) / length
         wz = (up[1] * sy + right[1] * sx) / length
         bx, bz = hero[0] + wx * 4.0, hero[2] + wz * 4.0
+        # Not a doorway being walked into (the game takes over to go through it), and not
+        # someone standing there (they move on): only what stays put is kept.
+        door = self.door_point(target)
+        if door and math.hypot(hero[0] - door[0], hero[2] - door[1]) < 15:
+            return
+        try:
+            if any(math.hypot(p[0] - bx, p[2] - bz) < 7 for p in self.game.people()):
+                self._path_at = 0.0
+                return
+        except Exception:
+            pass
         bumps = self._bumps.setdefault(self.room, [])
         if any(math.hypot(bx - ox, bz - oz) < 2.5 for ox, oz in bumps):
             return
@@ -1626,6 +1940,7 @@ class App:
         del bumps[:-40]
         logging.info("remembered something in the way at %.1f %.1f (area %s)", bx, bz, self.room)
         self._path_at = 0.0              # work the way out again now
+        save_bumps(self._bumps)
 
     def dump_nav(self, hero, path, goal, blocks):
         """A picture of the way (dev/results/nav_<area>.png) for checking the routes:
@@ -1694,6 +2009,7 @@ class App:
         logging.info("doors open now in area %s: %s", self.room, regions or "all")
         bumps = self._bumps.get(self.room, [])
         bumps[:] = [b for b in bumps if not self._near_inner_door(b[0], b[1], 10.0)]
+        save_bumps(self._bumps)
         self._auto_bumps = [b for b in self._auto_bumps
                             if not self._near_inner_door(b[0], b[1], 10.0)]
         self._path_at = 0.0
@@ -1873,6 +2189,7 @@ class App:
             self._battle_text_at = time.monotonic()    # the battle's own messages
         text = self.descriptions.for_page(msg_id, number)
         logging.debug("page msg %d page %d%s", msg_id, number, " described" if text else "")
+        self._page_at = time.monotonic()      # (a battle's text: the next choice is a new turn)
         return text
 
     def watch_room(self):
@@ -1890,6 +2207,10 @@ class App:
         if room == MENU_ROOM:
             self._room_before_menu = prev
         self.room = room
+        logging.info("area %d (from %s)", room, prev)
+        if room >= 0x300 and room != MENU_ROOM and not back:
+            # (a movie, such as the opening, is an area of its own: its timed descriptions)
+            self.descriptions.enter_room(room, time.monotonic())
         if back or room == MENU_ROOM or (room >= 0x300 and room != WORLD_MAP_ROOM):
             return
         led = self._target is not None and self._target is not self._beacon_done
@@ -2171,6 +2492,9 @@ class App:
         page_name, row, rows, label, value, hint = state
         key = (page_name, row)
         if last is not None and last[0] == key:
+            if len(last) > 1 and last[1] != value and value:
+                self._ps_seen = (key, value)
+                self.speech.say(value, interrupt=True)      # changed with left, right or A
             return
         words = "%s, %s." % (label, value) if value else "%s." % label
         if hint:
@@ -2180,7 +2504,45 @@ class App:
                      "to leave. %s page. " % page_name) + words
         elif last[0][0] != page_name:
             words = "%s page. %s" % (page_name, words)
-        self._ps_seen = (key,)
+        self._ps_seen = (key, value)
+        self.speech.say(words, interrupt=True)
+
+    def watch_save_picker(self):
+        """The port's own save list at the title's New Game and Continue (host/saveslots.c):
+        which save a new game goes on, or which save to play."""
+        if not hasattr(self, "host"):
+            return
+        sp = getattr(self, "_saves", None)
+        if sp is None:
+            sp = self._saves = SavePicker(self.mem.proc, self.host._writable_sections())
+        sp.poll_log()
+        if not sp.mode or not sp.rows:
+            self._saves_seen = None
+            return
+        sel = sp.selected()
+        if sel is None:
+            # Not found in memory: follow up and down as they are pressed.
+            guess = getattr(self, "_saves_guess", None)
+            if guess is None or guess[0] != (sp.mode, len(sp.rows)) or self._saves_seen is None:
+                start = 0
+                if sp.mode == "continue":
+                    start = next((i for i, r in enumerate(sp.rows) if r[1]), 0)
+                guess = [(sp.mode, len(sp.rows)), start]
+            pressed = getattr(self, "_pad_pressed", 0) or 0
+            if pressed & gpad.UP:
+                guess[1] = (guess[1] - 1) % len(sp.rows)
+            elif pressed & gpad.DOWN:
+                guess[1] = (guess[1] + 1) % len(sp.rows)
+            self._saves_guess = guess
+            sel = guess[1]
+        key = (sp.mode, tuple(sp.rows), sel)
+        last = getattr(self, "_saves_seen", None)
+        if last == key:
+            return
+        words = sp.row_label(sel)
+        if last is None or last[:2] != key[:2]:
+            words = "%s Up and down choose, A picks, B goes back. %s" % (sp.title(), words)
+        self._saves_seen = key
         self.speech.say(words, interrupt=True)
 
     def watch_picker(self):
@@ -2195,15 +2557,26 @@ class App:
             if g.room() in PICKER_ROOMS and g.active_window_id() == 0 and not g.message_works_dialogue():
                 self.host.find_picker()
                 state = self.host.picker_state()
-        if not state or not state[0]:
-            self._picker = None
+        now = time.monotonic()
+        if state is None:
+            # Not found just now (it is looked for again): the screen may still be up, so
+            # forget it only after a while.
+            if now - getattr(self, "_picker_at", 0) > 20:
+                self._picker = None
+                self._picker_intro = False
             return
+        if not state[0]:
+            self._picker = None
+            self._picker_intro = False
+            return
+        self._picker_at = now
         at = state[1]
         if self._picker == at:
             return
         name, game = HEROES[at]
-        if self._picker is None:
+        if not getattr(self, "_picker_intro", False):
             self.say("Who will you play as? Left and right to choose, A for OK. %s, from %s." % (name, game))
+            self._picker_intro = True
         else:
             self.say("%s, from %s." % (name, game), interrupt=True)
         self._picker = at
@@ -2311,8 +2684,17 @@ class App:
     def watch_pad(self):
         """Hold the left bumper for the list of things nearby."""
         held, pressed, released = self.pad.poll()
+        self._pad_pressed = pressed
         if pressed & gpad.A:
             self._last_a = time.monotonic()
+        # The keyboard's A (Space, or Enter on a text box) counts too, for keyboard players.
+        try:
+            keys = any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x20,))
+        except Exception:
+            keys = False
+        if keys and not getattr(self, "_key_a_down", False):
+            self._last_a = time.monotonic()
+        self._key_a_down = keys
         if self.walker.walking:
             # Touching the controller (other than the left bumper and stick-in that start it)
             # stops auto walk, as in Resident Access.
@@ -2529,6 +2911,7 @@ class App:
         self._safely(lambda: self.watch_descriptions())
         self._safely(lambda: self.watch_pause_menu())
         self._safely(lambda: self.watch_port_settings())
+        self._safely(lambda: self.watch_save_picker())
         self._safely(lambda: self.watch_menus())
         self._safely(lambda: self.watch_name_entry())
         self._safely(lambda: self.watch_world_map())
@@ -2738,3 +3121,4 @@ if __name__ == "__main__":
 if profile.XD:
     from . import xd as _xd
     _xd.apply_main(globals())
+

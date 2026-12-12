@@ -8,6 +8,9 @@ decompilation's symbol map, checked against the running game.
 apply_game() is run at the end of game.py and apply_main() at the end of main.py when the
 mod is set up for XD (profile.XD).
 """
+import json
+import os
+import re
 import struct
 
 from .mem import valid, readable
@@ -76,6 +79,33 @@ ON_FIELD = FIGHT_FLOOR + 0xDE44   # fightOutPokemon[8]: -> FightPokemon (+0x04 t
 POKEMON_SIZE = 0xC4
 BATTLE_MENU = 58              # FIGHT, ITEM, POKeMON, GIVE IN
 MOVE_MENU = 57                # the moves
+TARGET_MENU = 92              # who a move is aimed at (double battles)
+ITEM_ACTION_MENU_XD = 45      # USE, GIVE, TOSS, CANCEL for a thing in the bag
+PC_STORAGE_MENU_XD = 218      # the PC's Pokemon Storage: a box of 30 (6 by 5)
+PC_MENU_XD = 122              # the PC's first menu
+PC_ROOMS_XD = {913}           # the PC's screens
+PC_CURSOR_XY = 0x804EB054     # f32 x, y of the storage cursor on screen (64 apart)
+PC_BOX_NOW = 0x804EB2E8       # u8: the box the storage screen shows (0 = BOX 1)
+PC_BOXES = 0xAD0              # in the save data: boxes of 0x170C (name 0x14, then 30 Pokemon)
+MAIL_SIGN = 151               # the new e-mail sign: holds you until A reads the mail
+SUB_ITEM_MENU = 50            # a list inside a key item (the COLOGNE CASE's scents)
+SCENTS = (513, 514, 515)      # JOY, EXCITE and VIVID SCENT
+SHADOW_MONITOR_MENU = 116     # the PDA's Shadow Monitor: your Shadow Pokemon, their hearts
+LOCKED_MOVE = -1            # a Shadow Pokemon's own move, not yet back (shown as ????)
+SHADOW_INFO_OFFSET = 0xE380   # in the save data: 0x48 bytes per Shadow Pokemon (by its number):
+                              # +0 flags (0x40 snagged), +0x1A species, +0x1C PID, +0x24 heart gauge
+# The game's Shadow Pokemon table (0x18 each, +8 the full heart gauge), found by its first
+# entry (Teddiursa: catch rate 120, level 11, trainer Pokemon 0x1C, gauge 3000).
+SHADOW_TABLE_MARK = bytes.fromhex("80780b800000001c0bb8")
+# Things whose checked text is a sentence: a short name from what it says.
+TEXT_THINGS = [(r"code of some sort", "note with a code"), (r"is written|are written", "writing"),
+               (r"\bposter\b", "poster"), (r"\bmonitor\b|\bscreen\b", "screen"),
+               (r"\bmachine\b", "machine"), (r"\bbook", "books"), (r"\bdocument|\bpapers?\b", "papers")]
+RESULT_TEMPLATES = (0x4289,)  # the box after using a thing on a Pokemon (the port fills it in)
+PDA_HELP = {"Shadow Monitor": "Data on the Shadow Pokémon you have snagged.",
+            "Strategy Memo": "Data on all the Pokémon you have met.",
+            "Mailbox": "Your e-mail."}
+NOT_ON_SHADOW = ("CANDY", "PROTEIN", "IRON", "CARBOS", "CALCIUM", "HP UP", "ZINC", "PP UP", "PP MAX")
 BATTLE_WINDOWS = {55, 56, 57, 58, 66, 68}
 BATTLE_FLOOR_KIND = 2         # a battle's floor (floordata +0x01)
 # Your battle team: side 0's first trainer's fightPokemon[6] (0x300 each, the Pokemon at +4).
@@ -84,6 +114,9 @@ BATTLE_TEAM_STEP = 0x300
 PARTY_MENU = 76               # the party screen (in battle: "Choose a POKeMON.")
 PARTY_ACTION_MENU = 80        # SHIFT, SUMMARY, CANCEL
 SUMMARY_MENU = 94             # a Pokemon's summary: four pages
+FORGET_ROW_XD = 0x804297CA    # u8 while picking a move to forget: 0 to 3 its moves, 4 the new one
+FORGET_MON_XD = 0x804297D4    # -> the Pokemon learning it
+FORGET_NEW_XD = 0x804297E0    # u16: the move it wants to learn
 BAG_LIST_MENU = 44            # the bag's list (in battle)
 WORLD_MAP_MENU = 84           # the Orre map (area 910)
 WORLD_MAP = 0x804EA6F8        # -> the WorldMap: +8 -> state (+0 from an area, +0x30 highlighted)
@@ -94,6 +127,14 @@ WORLD_MAP_TEXTS = (0x804E87D0, 0x804E87D4)   # 0x4C a row: story step, 18 descri
 FLAG_ETC = 0x804E893C         # -> 0x20-byte rows: +8 the story value a step needs
 STORY_FLAG = 0x3C4            # how far the story has gone
 PDA_MENU = 107                # the PDA: Strategy Memo, Mailbox, Cancel
+SHOP_CHOICE_MENU = 89         # a Poké Mart's BUY, SELL, QUIT
+EEVEE_ITEM_MENU = 175         # the Gateon Port sailor's gift: one of Eevee's five evolution items
+SHOP_LIST_MENU_XD = 60        # its list of things to buy: data (port memory) at the window +0x68:
+                              # +0x04 the item picked, +0x08 -> the stock (u16 items), +0x0C how many
+SHOP_QUANTITY_MENU_XD = 61    # how many: data at the window +0x68: +0x04 price each, +0x08 -> count
+SELL_QUANTITY_MENU = 49       # how many to sell: data at the window +0x68: +0x08 price each,
+                              # +0x0C how many you have
+SELL_COUNT = 0x80428318       # u32: the number being chosen there (number input, msg at -0x0C)
 MAIL_LIST_MENU_XD = 110       # the Mailbox's list
 MEMO_VIEW_MENU_XD = 125       # its View and Size tabs
 MEMO_MATCHUP_MENU_XD = 126    # its Matchup tab
@@ -159,7 +200,7 @@ PEOPLE_SIZE = 0x1B0
 def parse_pokemon(raw):
     """XD's Pokemon (pokemon.hpp): 0xC4 bytes."""
     species = struct.unpack(">H", raw[0:2])[0]
-    if species == 0 or species > 500:
+    if species == 0 or species > 1200:      # (the PC port adds later generations)
         return None
     moves, move_ids = [], []
     for i in range(4):
@@ -178,6 +219,7 @@ def parse_pokemon(raw):
         "hp": struct.unpack(">H", raw[4:6])[0],
         "max_hp": struct.unpack(">H", raw[0x90:0x92])[0],
         "item": _G["ITEMS"].get(item, "") if item else "",
+        "item_id": item,
         "moves": moves,
         "shadow_id": dark,
         "heart": -1,
@@ -196,8 +238,10 @@ def _game_methods(G):
     global _colo_room_name, _colo_object_name
     _colo_room_name = G["room_name"]
     _colo_object_name = Game.object_name
-    global _colo_things
+    global _colo_things, _colo_describe_move, _colo_move_effect
     _colo_things = Game.things
+    _colo_describe_move = Game.describe_move
+    _colo_move_effect = Game.move_effect
 
     def room_name(room_id):
         if G["ROOMS"].get(room_id):
@@ -575,7 +619,7 @@ def _game_methods(G):
         return name, out
 
     def move_info(self, move):
-        base = self.m.ptr(MOVE_TABLE[1])
+        base = self.m.lptr(MOVE_TABLE[1])
         if not base:
             return None
         row = self.m.read(base + move * 0x38, 0x38)
@@ -607,6 +651,8 @@ def _game_methods(G):
             mon["species"] = self.species_name(mon["species_id"]) or mon["species"]
             self.fill_moves(mon)
             mon["side"] = 0 if addr < FIGHT_FLOOR + 0x14 + FIGHT_SIDE_SIZE else 1
+            if mon["side"] == 1:
+                mon["shadow"] = bool(mon.get("shadow_id"))   # a trainer's Shadow Pokemon (to snag)
             mon["addr"] = addr
             mon["obj"] = obj
             mons.append(mon)
@@ -616,12 +662,87 @@ def _game_methods(G):
         return mons
 
     def fill_moves(self, mon):
-        mon["moves"] = [(self.move_name(mv), pp) for mv, pp in mon["move_ids"]]
+        """What the game shows: one of your Shadow Pokemon knows its Shadow moves in the
+        first slots, and its own moves after them show as ???? until its heart opens
+        (the first below 4 bars of 5, the next below 2, the next below 1)."""
+        shadow = self.shadow_moveset(mon)
+        if shadow:
+            mon["move_ids"] = shadow
+        mon["moves"] = [("????" if mv == LOCKED_MOVE else self.move_name(mv), pp)
+                        for mv, pp in mon["move_ids"]]
+
+    def shadow_moveset(self, mon):
+        number = mon.get("shadow_id") or 0
+        if not 0 < number < 128 or not mon.get("move_ids"):
+            return None
+        save = self.m.u32(SAVEDATA_NOW)
+        if not valid(save):
+            return None
+        try:
+            raw = self.m.read(save + SHADOW_INFO_OFFSET + number * 0x48, 0x28)
+        except Exception:
+            return None
+        pid = struct.unpack(">I", raw[0x1C:0x20])[0]
+        if not raw[0] & 0x40 or pid != mon.get("pid"):
+            return None                       # not yours: a trainer's
+        self.shadow_full_gauge(number)
+        base = getattr(self, "_shadow_table", 0)
+        if not base:
+            return None
+        try:
+            full = self.m.u16(base + number * 0x18 + 8)
+            moves = [m for m in struct.unpack(">4H", self.m.read(base + number * 0x18 + 0xC, 8)) if m]
+        except Exception:
+            return None
+        if not moves:
+            return None
+        gauge = max(struct.unpack(">i", raw[0x24:0x28])[0], 0)
+        mon["heart"] = gauge
+        mon["shadow"] = True
+        opened = sum(1 for part in (0.8, 0.4, 0.2) if full and gauge < full * part)
+        out = [(m, None) for m in moves]
+        own = mon["move_ids"]
+        for i in range(len(moves), 4):
+            if i >= len(own):
+                break
+            out.append(own[i] if i - len(moves) < opened else (LOCKED_MOVE, None))
+        return out
+
+    def is_shadow_move(self, move):
+        return move >= 0x163 and self.move_name(move).upper().startswith("SHADOW ")
+
+    def describe_move(self, move, pp):
+        if move == LOCKED_MOVE:
+            return "????, locked. It comes back as the heart's door opens"
+        if move > 0 and self.is_shadow_move(move):
+            words = [self.move_name(move), "Shadow move"]
+            info = self.move_info(move)
+            if info and info["power"] > 1:
+                words.append("power %d" % info["power"])
+            if info and 0 < info["accuracy"] <= 100:
+                words.append("accuracy %d" % info["accuracy"])
+            return ", ".join(words)
+        return _colo_describe_move(self, move, pp)
+
+    def move_effect(self, move, target):
+        if move == LOCKED_MOVE:
+            return None
+        if move > 0 and self.is_shadow_move(move):
+            info = self.move_info(move)
+            if info and info["power"] <= 1:
+                return None
+            return "not very effective" if target.get("shadow") else "super effective"
+        return _colo_move_effect(self, move, target)
 
     def choosing_mon(self):
+        """Yours whose turn it is to choose: the mod counts the choice boxes in a turn
+        (chooser_index, set as each one opens), as XD's battle data has no flag found yet."""
         mine = [m for m in self.battle_mons() if m["side"] == 0]
         alive = [m for m in mine if m["hp"]]
-        return (alive or mine or [None])[0]
+        pick = alive or mine
+        if not pick:
+            return None
+        return pick[min(getattr(self, "chooser_index", 0), len(pick) - 1)]
 
     def in_battle(self):
         if any(w["menu"] in BATTLE_WINDOWS for w in self.windows()):
@@ -643,7 +764,9 @@ def _game_methods(G):
         return out
 
     def party(self):
-        if self.in_battle() or self.room() in BATTLE_SCREEN_ROOMS:
+        # The bag and party screens are their own room (911) in battles and outside them
+        # alike: the battle's copy of the team only counts while a battle is on.
+        if self.in_battle() or (self.room() in BATTLE_SCREEN_ROOMS and getattr(self, "fighting", False)):
             team = self.battle_team()
             if team:
                 return team
@@ -778,41 +901,188 @@ def _game_methods(G):
             self._rec_centres = cache
         return [cache[1][c] for c in shut if c in cache[1]]
 
+    def _room_scripts(self):
+        """What this area's scripts hold, read once per area from memory:
+        {"names": {group: [function names]}, "code": {function index: [the whole numbers
+        it loads]} for the area's own script, "people": {home position bytes: (character
+        name number, script group, function)}}. The scripts' function tables (FTBL) name
+        what each thing and person does; the area's character list gives each person's
+        place, their name in the game's list of names (char_name) and their talk script."""
+        key = (self.room(), self._collision_file())
+        cached = getattr(self, "_room_scan", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        import re
+        info = {"names": {COMMON_SCRIPT: [], AREA_SCRIPT: []}, "code": {}, "people": {}}
+        try:
+            ram = b"".join(self.m.read(a, 0x100000) for a in range(0x80000000, 0x81800000, 0x100000))
+        except Exception:
+            ram = b""
+        tables = []
+        for hit in re.finditer(b"FTBL", ram):
+            off = hit.start()
+            count = struct.unpack(">I", ram[off + 0x10:off + 0x14])[0]
+            if not 0 < count < 400:
+                continue
+            names = []
+            for i in range(count):
+                entry = off + 0x20 + i * 8
+                ptr = struct.unpack(">I", ram[entry + 4:entry + 8])[0]
+                if not 0x80000000 <= ptr < 0x81800000:
+                    break
+                p = ptr - 0x80000000
+                names.append(ram[p:p + 48].split(b"\0")[0].decode("latin-1"))
+            if len(names) == count:
+                tables.append((off, names))
+        common = next((t for t in tables if "floor_link" in t[1] and "use_pcbox" in t[1]), None)
+        own = [t for t in tables if t is not common and t[1] != (common[1] if common else None)]
+        if common:
+            info["names"][COMMON_SCRIPT] = common[1]
+        if own:
+            off, names = own[-1]
+            info["names"][AREA_SCRIPT] = names
+            # FTBL, then HEAD (each function's first instruction), then CODE.
+            try:
+                head = off + struct.unpack(">I", ram[off + 4:off + 8])[0]
+                code = head + struct.unpack(">I", ram[head + 4:head + 8])[0]
+                if ram[head:head + 4] == b"HEAD" and ram[code:code + 4] == b"CODE":
+                    words = (struct.unpack(">I", ram[code + 4:code + 8])[0] - 0x20) // 4
+                    starts = [struct.unpack(">I", ram[head + 0x20 + 4 * i:head + 0x24 + 4 * i])[0]
+                              for i in range(len(names))]
+                    ends = sorted(set(starts + [words]))
+                    for i, first in enumerate(starts):
+                        last = min([e for e in ends if e > first] or [words])
+                        body = struct.unpack(">%dI" % (last - first),
+                                             ram[code + 0x20 + 4 * first:code + 0x20 + 4 * last])
+                        info["code"][i] = [body[j + 1] for j in range(len(body) - 1)
+                                           if body[j] >> 16 == 0x0201]
+            except Exception:
+                pass
+        # The area's character list: 0x24 bytes each, the place at +0x18.
+        for hit in re.finditer(rb"\xf8.\x00\x03", ram, re.S):
+            r = hit.start()
+            if r & 3 or ram[r + 0x0C:r + 0x10] != b"\0\0\0\x01":
+                continue
+            group, fn = struct.unpack(">HH", ram[r + 0x14:r + 0x18])
+            if group not in (AREA_SCRIPT, COMMON_SCRIPT):
+                continue
+            who = struct.unpack(">H", ram[r + 8:r + 10])[0]
+            info["people"][ram[r + 0x18:r + 0x24]] = (who, group, fn)
+            info.setdefault("order", []).append((who, group, fn))
+        self._room_scan = (key, info)
+        return info
+
     def script_functions(self, group):
         """The names of a script's functions ("use_pcbox"...), from its FTBL in memory:
         the shared script (0x0596) and the area's own (0x0100)."""
-        key = (self.room(), group)
-        cache = getattr(self, "_script_names", {})
-        if key in cache:
-            return cache[key]
-        import re
-        tables = []
-        try:
-            ram = b"".join(self.m.read(a, 0x100000) for a in range(0x80000000, 0x81800000, 0x100000))
-            for hit in re.finditer(b"FTBL", ram):
-                at = 0x80000000 + hit.start()
-                count = struct.unpack(">I", ram[hit.start() + 0x10:hit.start() + 0x14])[0]
-                if not 0 < count < 400:
-                    continue
-                names = []
-                for i in range(count):
-                    off = hit.start() + 0x20 + i * 8
-                    ptr = struct.unpack(">I", ram[off + 4:off + 8])[0]
-                    if not 0x80000000 <= ptr < 0x81800000:
-                        break
-                    p = ptr - 0x80000000
-                    names.append(ram[p:p + 48].split(b"\0")[0].decode("latin-1"))
-                if len(names) == count:
-                    tables.append(names)
-        except Exception:
-            tables = []
-        common = next((t for t in tables if "floor_link" in t and "use_pcbox" in t), [])
-        own = [t for t in tables if t is not common and t and t != common]
-        cache = {k: v for k, v in cache.items() if k[0] == self.room()}
-        cache[(self.room(), COMMON_SCRIPT)] = common
-        cache[(self.room(), AREA_SCRIPT)] = own[-1] if own else []
-        self._script_names = cache
-        return cache.get(key, [])
+        return self._room_scripts()["names"].get(group, [])
+
+    def character_name(self, number):
+        """A name from the game's list of character names (char_name), or None."""
+        counter = self.m.u32(CHAR_NAMES[0])
+        base = self.m.u32(CHAR_NAMES[1])
+        if not number or not valid(counter) or not valid(base) or number >= self.m.u32(counter):
+            return None
+        msg = struct.unpack(">I", self.m.read(base + number * 8 + 4, 4))[0]
+        name = self.message(msg).replace("\u2031", "").strip(" :") if msg else ""
+        return title_words(name) if name and any(c.isalpha() for c in name) else None
+
+    def person_name(self, row):
+        """A person's name from the area's character list, or from what their talk script
+        is called, or None."""
+        info = self._room_scripts()
+        found = info["people"].get(bytes(row[0x80:0x8C]))
+        if not found:
+            # Moved by a scene since the area began (its place no longer matches): the
+            # character list is in the same order as the people (Chobin after the inventions).
+            # Only when that list holds everyone in the area, one each.
+            group, pid = struct.unpack(">II", bytes(row[0x14:0x1C]))
+            order = info.get("order", [])
+            if group and pid < len(order) and len(order) == getattr(self, "_group_counts", {}).get(group):
+                found = order[pid]
+        if not found:
+            return None
+        who, group, fn = found
+        name = self.character_name(who)
+        if name:
+            return name
+        names = info["names"].get(group, [])
+        if 0 <= fn < len(names):
+            return talk_script_name(names[fn])
+        return None
+
+    def script_door_label(self, region, points):
+        """A doorway the area's own script handles ("labo_door_open", "apart_door_open"):
+        "door to lab", or None."""
+        for kind in (2, 1):
+            point = points.get((kind, region))
+            if not point:
+                continue
+            if getattr(self, "_ev_groups", {}).get((kind, region)) != AREA_SCRIPT:
+                continue
+            names = self.script_functions(AREA_SCRIPT)
+            index = point[0] & 0xFF
+            if not 0 <= index < len(names):
+                continue
+            lift = re.match(r"(\w*?)_?elevator_open$", names[index])
+            if lift and kind == 2:
+                where = {"center": "middle", "leftup": "upper left", "rightup": "upper right",
+                         "leftdown": "lower left", "rightdown": "lower right", "left": "left",
+                         "right": "right", "up": "far", "down": "near"}.get(lift.group(1), "")
+                return ("lift, %s" % where) if where else "lift"
+            hit = re.match(r"(\w+?)_door(?:_open)?$", names[index])
+            if hit and kind == 2 and hit.group(1) == "auto":
+                return "automatic door"
+            if hit and kind == 2:
+                parts = [w for w in hit.group(1).split("_") if w not in ("open", "check")]
+                if parts == ["under"]:
+                    return "door to basement"
+                words = [SCRIPT_WORDS.get(w, w) for w in parts]
+                words = [w for w in words if w.strip()]
+                if not words:
+                    return None
+                if words and words[-1].endswith("'s"):
+                    words.append("room")          # "klein" -> "Professor Krane's room"
+                return "door to " + " ".join(words)
+        return None
+
+    def door_check_of_listed_door(self, region, points):
+        point = points.get((3, region))
+        if not point or getattr(self, "_ev_groups", {}).get((3, region)) != AREA_SCRIPT:
+            return False
+        names = self.script_functions(AREA_SCRIPT)
+        index = point[0] & 0xFF
+        if not 0 <= index < len(names) or not names[index].endswith("_door_check"):
+            return False
+        base = names[index][:-len("_check")]
+        return base + "_open" in names or base in names
+
+    def thing_text_name(self, fn):
+        """A thing's name from what it says when checked (its script's messages), or None."""
+        for value in self._room_scripts()["code"].get(fn, []):
+            if not 0x100 <= value < 0x100000:
+                continue
+            try:
+                text = self.message(value)
+            except Exception:
+                text = ""
+            if (text or "").startswith("The door is locked") or "locked from" in (text or "") \
+                    or (text or "").startswith("It's locked"):
+                return "locked door"
+            name = G["thing_name_from_text"](text) if text else None
+            if name and ("," in name or re.search(
+                    r"\b(I|I'm|you|your|one|then|very|can|can't|do|nothing|that|is|are|was|"
+                    r"basically|there|it|it's|we|they)\b", name, re.I)):
+                name = None        # a bit of a sentence, not a thing ("nothing I can do, then")
+            if name:
+                return name
+            hit = re.match(r"(?:Ride|Use|Board) the (.+?)\?$", text or "")
+            if hit:
+                return hit.group(1).title()          # "Ride the ROBO KYOGRE?"
+            if (text or "").startswith("The door is locked") or "locked from" in (text or "") \
+                    or (text or "").startswith("It's locked"):
+                return "locked door"
+        return None
 
     def object_name(self, room, region, point):
         fn, param = point
@@ -821,10 +1091,32 @@ def _game_methods(G):
             names = self.script_functions(group)
             index = fn & 0xFF
             if 0 <= index < len(names):
+                if names[index] in SCRIPT_THINGS:
+                    return script_thing_name(names[index], room == 141)
+                if names[index].startswith("talk_"):
+                    # Someone you talk to across a counter (the Lab's receptionist).
+                    who = talk_script_name(names[index])
+                    if who:
+                        return who + ", across the counter"
+                if group == AREA_SCRIPT:
+                    name = self.thing_text_name(index)
+                    if names[index].startswith("key_"):
+                        # A door that needs a key ("key_101_dr_fad"): what's on it, or locked.
+                        if name == "locked door":
+                            return name
+                        return "door with a %s" % name if name else "locked door"
+                    if name:
+                        return name
                 name = script_thing_name(names[index], room == 141)
                 if name:
                     return name
-        return _colo_object_name(self, room, region, (fn & 0xFF, param))
+        name = _colo_object_name(self, room, region, (fn & 0xFF, param))
+        if (not name or name.startswith("object")) and 0x100 <= param < 0x100000:
+            text = self.message(param) or ""
+            for pattern, words in TEXT_THINGS:
+                if re.search(pattern, text, re.I):
+                    return words
+        return name
 
     def world_map_place(self):
         """On the world map: the highlighted place's name and what the map says of it."""
@@ -873,10 +1165,44 @@ def _game_methods(G):
         save = self.m.u32(SAVEDATA_NOW)
         return save if valid(save) else 0
 
+    def screen_texts(self, lo=0x80930000, size=0x20000):
+        """The game's own text labels on screen: (message, x, y), from its text sprites
+        (each: the draw routine 0x80038FAC, then the message, then x, y, width, height)."""
+        try:
+            data = self.m.read(lo, size)
+        except Exception:
+            return []
+        out = []
+        mark = struct.pack(">I", 0x80038FAC)
+        i = data.find(mark)
+        while 0 <= i < len(data) - 12:
+            if i % 4 == 0:
+                msg, x, y = struct.unpack(">IHH", data[i + 4:i + 12])
+                if 0 < msg < 0x100000:
+                    out.append((msg, x, y))
+            i = data.find(mark, i + 1)
+        return out
+
+    def pda_entries(self):
+        """The PDA menu's entries in order, as the game draws them (Shadow Monitor joins the
+        list part way through the story)."""
+        known = {}
+        for msg, x, y in self.screen_texts():
+            text = self.message(msg)
+            if text in PDA_HELP and 0x140 <= x < 0x200:
+                known[y] = text
+        return [known[y] for y in sorted(known)]
+
     def pda_label(self, position):
         """The PDA's menu; on opening, your trainer card first (shown beside it)."""
-        names = ["Strategy Memo. Data on all the Pokémon you have met.",
-                 "Mailbox. Your e-mail.", "Cancel"]
+        entries = self.pda_entries()
+        if len(entries) >= len(getattr(self, "_pda_known", [])):
+            self._pda_known = entries          # (drawn a moment after the menu opens)
+        names = ["%s. %s" % (n, PDA_HELP[n]) for n in getattr(self, "_pda_known", [])]
+        if not names:
+            names = ["Strategy Memo. %s" % PDA_HELP["Strategy Memo"],
+                     "Mailbox. %s" % PDA_HELP["Mailbox"]]
+        names.append("Cancel")
         now = G["time"].monotonic()
         fresh = now - getattr(self, "_pda_at", -99) > 3
         self._pda_at = now
@@ -984,7 +1310,74 @@ def _game_methods(G):
             return " ".join(words)
         return None
 
+    def forgetting(self):
+        """Picking a move to forget for a new one (the summary's moves, with a highlight)."""
+        if self.active_window_id() != SUMMARY_MENU:
+            return False
+        if G["time"].monotonic() - getattr(self, "learning_at", -999) < 600:
+            return True
+        # Opened by the game itself, not from the party screen (which stays open under it).
+        return not any(w["menu"] == PARTY_MENU for w in self.windows())
+
+    def forget_label(self):
+        try:
+            mon = parse_pokemon(self.m.read(self.m.u32(FORGET_MON_XD), POKEMON_SIZE))
+        except Exception:
+            mon = None
+        if not mon:
+            return None
+        row = self.m.u8(FORGET_ROW_XD)
+        moves = mon["move_ids"]
+        new_id = self.m.u16(FORGET_NEW_XD)
+        new = self.move_name(new_id) if 0 < new_id < 400 else getattr(self, "learning_move", "")
+        if 0 <= row < len(moves):
+            move, pp = moves[row]
+            words = self.describe_move(move, pp)
+        elif row == len(moves) and new:
+            move = new_id if 0 < new_id < 400 else self.move_by_name(new)
+            words = "%s, the new move" % new
+            info = self.move_info(move) if move else None
+            if info:
+                words = "%s, the new move: picking it keeps your old moves" % (
+                    self.describe_move(move, info["pp"]),)
+        else:
+            return None
+        text = self.move_text(move)
+        if text:
+            words += ". " + text
+        words += ", %d of %d" % (row + 1, len(moves) + 1)
+        if getattr(self, "_forget_told", None) != getattr(self, "learning_at", None):
+            self._forget_told = getattr(self, "learning_at", None)
+            words = ("Pick a move to forget, to make room for %s. Up and down, then A. %s"
+                     % (new or "the new move", words))
+        return words
+
+    def move_text(self, move):
+        base = self.m.lptr(MOVE_TABLE[1])
+        if not base or not move:
+            return ""
+        return self.message(self.m.u32(base + move * 0x38 + 0x2C))
+
+    def move_by_name(self, name):
+        names = getattr(self, "_move_names", None)
+        if names is None:
+            names = self._move_names = {}
+            for mv in range(1, 400):
+                n = self.move_name(mv)
+                if n:
+                    names.setdefault(n.upper(), mv)
+        return names.get(name.upper(), 0)
+
     def menu_key_extra(self, window):
+        if window["menu"] == PC_STORAGE_MENU_XD:
+            # The cursor slides from square to square: only once it has stopped.
+            raw = self.m.read(PC_CURSOR_XY, 8) + bytes([self.m.u8(PC_BOX_NOW)])
+            if raw == getattr(self, "_pc_raw", None):
+                self._pc_still = raw
+            self._pc_raw = raw
+            return getattr(self, "_pc_still", raw)
+        if window["menu"] == SUMMARY_MENU and self.forgetting():
+            return self.m.u8(FORGET_ROW_XD)
         if window["menu"] in (MEMO_LIST_MENU_XD, MEMO_DETAIL_MENU_XD, MEMO_VIEW_MENU_XD,
                               MEMO_MATCHUP_MENU_XD):
             return self.m.read(CURSOR_TABLE + MEMO_CURSOR * 4, 4)
@@ -1075,6 +1468,8 @@ def _game_methods(G):
                                                    mon["level"], mon["hp"], mon["max_hp"])
             if mon["hp"] == 0:
                 words += ", fainted"
+            if mon.get("item_id"):
+                words += ", holding " + self.item_name(mon["item_id"])
             return words
         if position == len(mons) or position == 6:
             return "Cancel"
@@ -1084,6 +1479,10 @@ def _game_methods(G):
         return None
 
     def summary_label(self, page):
+        if self.forgetting():
+            words = self.forget_label()
+            if words:
+                return words
         mons = self.party()
         pos = getattr(self, "party_position", 0)
         if not 0 <= pos < len(mons):
@@ -1119,14 +1518,347 @@ def _game_methods(G):
             return "Ribbons."
         return None
 
+    def text_list_label(self, position):
+        """A small list box whose entries are the game's own text: the box's object (+0x68)
+        points to (entries, count), each entry 0xC bytes starting with its message id."""
+        act = self.active_window_id()
+        win = self._active_window(act)
+        addr = win["addr"] if isinstance(win, dict) else win
+        obj = self.m.u32(addr + 0x68) if addr else 0
+        if not obj:
+            return None
+        entries, count = self.m.u32(obj), self.m.u32(obj + 4)
+        if not entries or not 0 < count <= 12 or not 0 <= position < count:
+            return None
+        text = self.message(self.m.u32(entries + position * 0xC))
+        if not text:
+            return None
+        return "%s, %d of %d" % (text.strip().capitalize() if text.isupper() else text.strip(),
+                                 position + 1, count)
+
+    # ---- using a thing from the bag on a Pokemon
+    # The box that says what happened is drawn by the port itself from a template (its
+    # text task holds message 0x4289, a layout, not the words), so it is worked out here.
+
+    def use_snapshot(self, position):
+        """The highlighted Pokemon (party screen) and the thing being used, before A."""
+        mons = self.party()
+        if not 0 <= position < len(mons):
+            return None
+        mon = mons[position]
+        bag = self.bag(under=True)
+        item = bag[1][bag[2]][0] if bag else 0
+        return {"pos": position, "name": mon["nickname"] or mon["species"], "hp": mon["hp"],
+                "max_hp": mon["max_hp"], "level": mon["level"],
+                "pp": [pp for _, pp in mon["move_ids"]], "raw": self.m.read(mon["addr"], POKEMON_SIZE),
+                "shadow": bool(mon.get("shadow")), "item": item, "pid": mon["pid"]}
+
+    def use_result(self, snap):
+        mons = [m for m in self.party() if m["pid"] == snap["pid"]]
+        if not mons:
+            return None
+        mon = mons[0]
+        name = snap["name"]
+        if mon["hp"] > snap["hp"]:
+            return "%s's HP was restored by %d points. %d of %d HP." % (
+                name, mon["hp"] - snap["hp"], mon["hp"], mon["max_hp"])
+        if mon["level"] > snap["level"]:
+            return "%s grew to level %d." % (name, mon["level"])
+        pp = [p for _, p in mon["move_ids"]]
+        if any((a or 0) > (b or 0) for a, b in zip(pp, snap["pp"])):
+            return "%s's PP was restored." % name
+        if self.m.read(mon["addr"], POKEMON_SIZE) != snap["raw"]:
+            what = self.item_name(snap["item"]) if snap["item"] else "It"
+            return "%s worked on %s." % (what, name)
+        item = self.item_name(snap["item"]).upper() if snap["item"] else ""
+        if snap["shadow"] and any(w in item for w in NOT_ON_SHADOW):
+            return "It can't be used on a SHADOW Pokémon!"
+        return "It's meaningless to use that item."
+
+    def shadow_full_gauge(self, number):
+        base = getattr(self, "_shadow_table", None)
+        if base is None:
+            base = 0
+            for lo in range(0x80800000, 0x80C00000, 0x100000):
+                try:
+                    data = self.m.read(lo, 0x100000)
+                except Exception:
+                    continue
+                i = data.find(SHADOW_TABLE_MARK)
+                if i >= 0:
+                    base = lo + i - 0x18
+                    break
+            self._shadow_table = base
+        if not base:
+            return 0
+        try:
+            return self.m.u16(base + number * 0x18 + 8)
+        except Exception:
+            return 0
+
+    def shadow_rows(self):
+        """Your Shadow Pokemon (snagged, not yet purified): name, heart gauge, where."""
+        save = self.m.u32(SAVEDATA_NOW)
+        if not valid(save):
+            return []
+        party = {m["pid"]: m for m in self.party()}
+        boxed = {}
+        boxes = self.m.read(save + PC_BOXES, 0x170C * 8)
+        for b in range(8):
+            for i in range(30):
+                at = b * 0x170C + 0x14 + i * POKEMON_SIZE
+                mon = parse_pokemon(boxes[at:at + POKEMON_SIZE])
+                if mon:
+                    boxed[mon["pid"]] = (b, mon)
+        rows = []
+        raw_all = self.m.read(save + SHADOW_INFO_OFFSET, 0x48 * 128)
+        for number in range(1, 128):
+            raw = raw_all[number * 0x48:number * 0x48 + 0x28]
+            species, pid = struct.unpack(">HI", raw[0x1A:0x20])
+            if not raw[0] & 0x40 or not species or not pid:
+                continue
+            mon = party.get(pid)
+            box = boxed.get(pid)
+            if mon is None and box is None:
+                continue             # not yours (it fled, or was never snagged)
+            if not (mon if mon is not None else box[1]).get("shadow_id"):
+                continue             # purified
+            gauge = struct.unpack(">i", raw[0x24:0x28])[0]
+            who = mon if mon is not None else box[1]
+            name = who["nickname"] or self.species_name(species) or who["species"]
+            rows.append({"number": number, "name": name, "gauge": max(gauge, 0),
+                         "full": self.shadow_full_gauge(number),
+                         "where": "Party" if mon is not None else "PC box %d" % (box[0] + 1)})
+        column = getattr(self, "sort_column", 0)
+        if column == 1:
+            rows.sort(key=lambda r: (r["gauge"] / r["full"]) if r["full"] else r["gauge"])
+        elif column == 2:
+            rows.sort(key=lambda r: r["where"] != "Party")
+        else:
+            rows.sort(key=lambda r: r["name"])
+        return rows
+
+    def shadow_monitor_label(self, position):
+        rows = self.shadow_rows()
+        if not 0 <= position < len(rows):
+            return None
+        r = rows[position]
+        if r["gauge"] <= 0:
+            heart = "heart open, ready to purify at the Relic Stone"
+        elif r["full"]:
+            left = -(-r["gauge"] * 5 // r["full"])
+            heart = "heart gauge %d of 5 bars left, %d percent" % (
+                left, max(1, round(r["gauge"] * 100 / r["full"])))
+        else:
+            heart = "heart gauge %d left" % r["gauge"]
+        where = "in your party" if r["where"] == "Party" else "in " + r["where"]
+        words = "%s, %s, %s, %d of %d" % (r["name"], heart, where, position + 1, len(rows))
+        now = G["time"].monotonic()
+        if now - getattr(self, "_monitor_at", -99) > 3:
+            words = ("Shadow Monitor, %d Shadow Pokémon, sorted by %s. L and R change the sort. %s"
+                     % (len(rows), self.SORT_COLUMNS[getattr(self, "sort_column", 0)], words))
+        self._monitor_at = now
+        return words
+
+    def hud_words(self, window):
+        if window == MAIL_SIGN:
+            return "New e-mail. Press A to read it; you can't move until you do."
+        return None
+
+    def pc_menu_label(self, position):
+        entries = ["Pokémon Storage", "Item Storage", "Exit"]
+        if not 0 <= position < len(entries):
+            return None
+        words = "%s, %d of %d" % (entries[position], position + 1, len(entries))
+        if G["time"].monotonic() - getattr(self, "_pc_menu_at", -99) > 3 and position == 0:
+            words = "PC. Access which system? " + words
+        self._pc_menu_at = G["time"].monotonic()
+        return words
+
+    def pc_storage_label(self, position):
+        """Pokemon Storage: where the cursor is (a box slot, the box name, the buttons)."""
+        x, y = struct.unpack(">ff", self.m.read(PC_CURSOR_XY, 8))
+        save = self.m.u32(SAVEDATA_NOW)
+        if not valid(save):
+            return None
+        box = self.m.u8(PC_BOX_NOW) % 8     # (it counts on round past BOX 8: 31 is BOX 8)
+        base = save + PC_BOXES + box * 0x170C
+        name = G["gtext"].utf16_name(self.m.read(base, 0x14)) or "Box %d" % (box + 1)
+        now = G["time"].monotonic()
+        fresh = now - getattr(self, "_pc_at", -99) > 3
+        last_y = getattr(self, "_pc_last_y", 0)
+        self._pc_last_y = y
+        if y > 400 and x >= 330 and (fresh or last_y < 300):
+            # The game puts the cursor on Cancel as the screen opens and closes: only when
+            # you move there yourself (from the bottom row or the party button) is it said.
+            return None
+        def count():
+            return sum(1 for i in range(30)
+                       if parse_pokemon(self.m.read(base + 0x14 + i * POKEMON_SIZE, POKEMON_SIZE)))
+        if y < 85:
+            self._pc_at = now
+            return "%s, %d of 8, %d Pokémon. The box's name: left and right change the box." % (
+                name, box + 1, count())
+        if y > 400:
+            self._pc_at = now
+            return "Party Pokémon, Z: your party beside the box" if x < 330 else "Cancel"
+        col = int(round((x - 237) / 64.0))
+        row = int(round((y - 111) / 64.0))
+        if not (0 <= col < 6 and 0 <= row < 5):
+            return None
+        slot = row * 6 + col
+        mon = parse_pokemon(self.m.read(base + 0x14 + slot * POKEMON_SIZE, POKEMON_SIZE))
+        where = "row %d, column %d" % (row + 1, col + 1)
+        if not mon:
+            words = "Empty, %s" % where
+        else:
+            species = self.species_name(mon["species_id"]) or mon["species"]
+            words = "%s, level %d, %s" % (mon["nickname"] or species, mon["level"], where)
+        if fresh:
+            words = "Pokémon Storage, %s, %d Pokémon. %s" % (name, count(), words)
+        self._pc_at = now
+        return words
+
+    def scent_label(self, position):
+        """The COLOGNE CASE's list: a scent, how many you have and what it does."""
+        win = self._active_window(SUB_ITEM_MENU)
+        addr = win["addr"] if isinstance(win, dict) else win
+        obj = self.m.u32(addr + 0x68) if addr else 0
+        if not obj or self.m.u16(obj + 4) != SCENTS[0]:
+            return None
+        if position == len(SCENTS):
+            return "Cancel, %d of %d" % (position + 1, len(SCENTS) + 1)
+        if not 0 <= position < len(SCENTS):
+            return None
+        item = SCENTS[position]
+        words = "%s, %d held, %d of %d" % (self.item_name(item), self.bag_count(item),
+                                           position + 1, len(SCENTS) + 1)
+        row = self._item_row(item)
+        text = self.message(self.m.u32(row + 0x14)) if row else ""
+        if text:
+            words += ". " + text
+        return words
+
+    def eevee_item_label(self, position):
+        items = [("Water Stone", "Vaporeon, Water type"), ("Thunderstone", "Jolteon, Electric type"),
+                 ("Fire Stone", "Flareon, Fire type"), ("Moon Shard", "Umbreon, Dark type"),
+                 ("Sun Shard", "Espeon, Psychic type")]
+        if not 0 <= position < len(items):
+            return None
+        name, what = items[position]
+        return "%s, evolves Eevee into %s, %d of %d" % (name, what, position + 1, len(items))
+
+    # ---- a Poké Mart
+    def window_entries(self, menu):
+        """The words of a small choice box (+0x6C a list of message ids, +0x70 how many)."""
+        win = self._active_window(menu)
+        addr = win["addr"] if isinstance(win, dict) else win
+        if not addr:
+            return []
+        try:
+            ptr, count = self.m.u32(addr + 0x6C), self.m.u32(addr + 0x70)
+            if not 0 < count <= 8:
+                return []
+            ids = struct.unpack(">%dI" % count, self.m.read(ptr, 4 * count))
+        except Exception:
+            return []
+        words = [self.message(i) if 0 < i < 0x100000 else "" for i in ids]
+        return words if all(words) else []
+
+    def shop_choice_label(self, position):
+        entries = self.window_entries(SHOP_CHOICE_MENU)
+        if entries and 0 <= position < len(entries):
+            words = entries[position]
+            upper = [e.upper() for e in entries]
+            if upper == ["NAME", "CANCEL"]:
+                words = {0: "Name: give this box a new name", 1: "Cancel"}[position]
+            elif upper == ["YES", "NO"] and self.room() in PC_ROOMS_XD:
+                words = {0: "Yes, continue box operations", 1: "No, leave the box"}[position]
+            return "%s, %d of %d" % (words, position + 1, len(entries))
+        if self.room() in PC_ROOMS_XD:
+            # The PC uses the same box for "Continue BOX operations?"
+            return {0: "Yes, continue box operations", 1: "No, leave the box"}.get(position)
+        words = {0: "Buy", 1: "Sell", 2: "Quit"}.get(position)
+        if words is None:
+            return None
+        return words
+
+    def shop_slot_label(self, position):
+        """The list of things to buy: name, price, how many you have and what it does."""
+        w = self._active_window(SHOP_LIST_MENU_XD)
+        obj = self.m.lptr(w + 0x68) if w else 0
+        stock = self.m.ptr(obj + 8) if obj else 0
+        count = min(self.m.u32(obj + 0x0C), 64) if obj else 0
+        if not stock or not count:
+            return None
+        if position >= count:
+            return "Cancel, %d of %d" % (count + 1, count + 1)
+        item = self.m.u16(stock + position * 2)
+        words = "%s, %d Poke dollars, %d of %d" % (self.item_name(item), self.item_price(item),
+                                                   position + 1, count + 1)
+        held = self.bag_count(item)
+        words += ". You have %d" % held if held else ". You have none"
+        desc = self.item_description(item)
+        return "%s. %s" % (words, desc) if desc else words
+
+    def shop_quantity(self):
+        """(how many, total cost) while choosing how many to buy or sell, or None."""
+        w = self._active_window(SELL_QUANTITY_MENU)
+        if w:
+            obj = self.m.lptr(w + 0x68)
+            count = self.m.u32(SELL_COUNT)
+            unit = self.m.u32(obj + 8) if obj else 0
+            if not 0 < count < 1000 or not 0 <= unit < 1000000:
+                return None
+            return count, count * unit
+        self._sell_asked = None
+        w = self._active_window(SHOP_QUANTITY_MENU_XD)
+        obj = self.m.lptr(w + 0x68) if w else 0
+        count_at = self.m.lptr(obj + 8) if obj else 0
+        if not count_at:
+            return None
+        count = self.m.u32(count_at)
+        unit = self.m.u32(obj + 4)
+        if not 0 < count < 1000 or not 0 <= unit < 1000000:
+            return None
+        return count, count * unit
+
+    def shop_quantity_label(self, position):
+        """Which digit the stick changes (the number and the cost are said by watch_quantity)."""
+        return {0: "Tens", 1: "Ones"}.get(position, "")
+
+    def sell_quantity_label(self, position):
+        """How many to sell: what is being sold the first time, then which digit."""
+        digit = {0: "Hundreds", 1: "Tens", 2: "Ones"}.get(position, "")
+        w = self._active_window(SELL_QUANTITY_MENU)
+        obj = self.m.lptr(w + 0x68) if w else 0
+        bag = self.bag(under=True)
+        item = bag[1][bag[2]][0] if bag else 0
+        key = (w, item)
+        if not obj or not item or getattr(self, "_sell_asked", None) == key:
+            return digit
+        self._sell_asked = key
+        return ("Sell how many %s? %d Poke dollars each. You have %d. Up and down change the "
+                "number, left and right pick the digit. %s" % (
+                    self.item_name(item), self.m.u32(obj + 8), self.m.u32(obj + 0x0C), digit))
+
+    def bag_count(self, item):
+        """How many of this item are in the bag (any pocket)."""
+        if not item:
+            return 0
+        total = 0
+        for i in range(len(BAG_POCKETS)):
+            total += sum(n for it, n in self.pocket(i)[1] if it == item)
+        return total
+
     def bag_list_label(self, position):
         return ""          # the bag is read by watch_bag (pocket, highlighted thing, its text)
 
-    def bag(self):
-        """While the bag is open: (pocket name, [(item, count)] ending with Cancel (0, 0),
+    def bag(self, under=False):
+        """While the bag is open (or, with under, still open under another box): (pocket name, [(item, count)] ending with Cancel (0, 0),
         highlighted index). The window's cursor is the pocket; the row is in cursorBios'
         table, at the pocket's slot (TabTbl +0x10)."""
-        if self.active_window_id() != BAG_LIST_MENU:
+        if self.active_window_id() != BAG_LIST_MENU and not under:
             return None
         w = next((w for w in self.windows() if w["menu"] == BAG_LIST_MENU and w["state"] == 7), None)
         if not w or not 0 <= w["cursor"] < len(BAG_POCKETS):
@@ -1213,12 +1945,13 @@ def _game_methods(G):
     def _people_list(self):
         hero = self.hero()
         out = []
+        rows = {}
         for e in self._people_rows():
             if not e[0] or not e[0x0C] or not e[0x0D]:
                 continue
             group, pid, obj = struct.unpack(">III", e[0x14:0x20])
-            if group == 0:
-                continue                      # you and your partners
+            if group == 0 and pid == 0x64:
+                continue                      # you (others in your group, such as Jovi, are listed)
             if pid >= 0x7FFF0000:
                 continue                      # an item box (listed with the items)
             place = self._model_place(struct.unpack(">I", e[8:12])[0])
@@ -1230,13 +1963,33 @@ def _game_methods(G):
             if any(abs(x - o[0]) < 1 and abs(z - o[2]) < 1 for o in out):
                 continue                      # the same person twice (a scene's copy)
             out.append((x, y, z, pid, obj >> 16))
+            rows[pid] = e
+        self._people_by_pid = rows
+        counts = {}
+        for e in rows.values():
+            g = struct.unpack(">I", bytes(e[0x14:0x18]))[0]
+            counts[g] = counts.get(g, 0) + 1
+        self._group_counts = counts
         return out
 
     def people(self):
         room = self.room()
-        return [(x, y, z, G["learned_name"](room, pid, model) or G["LOOKS"].get(model)
-                 or G["MODELS"].get(model), pid, model)
-                for x, y, z, pid, model in self._people_list() if model != SPARKLE_MODEL]
+        out = []
+        for x, y, z, pid, model in self._people_list():
+            if model == SPARKLE_MODEL:
+                continue
+            looks = G["LOOKS"].get(model) or G["MODELS"].get(model)
+            name = G["learned_name"](room, pid, model)
+            if not name:
+                row = getattr(self, "_people_by_pid", {}).get(pid)
+                try:
+                    name = self.person_name(row) if row else None
+                except Exception:
+                    name = None
+                if name and looks and looks in G["SPECIES"].values() and looks.lower() not in name.lower():
+                    name = "%s, %s" % (name, looks)          # a Pokémon with a name ("Mimi, Minun")
+            out.append((x, y, z, name or looks, pid, model))
+        return out
 
     def sparkles(self):
         """Something shiny to pick up (the game marks it with a sparkle): [(x, y, z, name)]."""
@@ -1254,7 +2007,46 @@ def _game_methods(G):
             out.append((x, y, z, name))
         return out
 
+    def forget_locks_on_new_keys(self):
+        """A door found locked may open once you carry a new key item (the Cipher Lab's
+        ID CARD opens its lift): when the Key Items pocket changes, forget the locked doors."""
+        now = G["time"].monotonic()
+        if now - getattr(self, "_keys_checked", -99) < 5:
+            return
+        self._keys_checked = now
+        try:
+            keys = sorted(item for item, _ in self.pocket(4)[1])
+        except Exception:
+            return
+        if not keys:
+            return
+        path = os.path.join(os.path.dirname(G["LOCKED_FILE"]), "locked_keys.json")
+        before = getattr(self, "_keys_known", None)
+        if before is None:
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    before = json.load(fh)
+            except (OSError, ValueError):
+                before = None
+        self._keys_known = keys
+        if before == keys:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(keys, fh)
+        except OSError:
+            pass
+        if before is not None and any(k not in before for k in keys) and G["LOCKED"]:
+            G["LOCKED"].clear()
+            self._nav = None
+            try:
+                with open(G["LOCKED_FILE"], "w", encoding="utf-8") as fh:
+                    json.dump({}, fh)
+            except OSError:
+                pass
+
     def things(self):
+        self.forget_locks_on_new_keys()
         out = _colo_things(self)
         for x, y, z, name in self.sparkles():
             out.append(("treasure", name, (x, y, z),
@@ -1313,6 +2105,9 @@ def _game_methods(G):
     for name, fn in list(locals().items()):
         if callable(fn) and name not in ("G", "Game", "room_name"):
             setattr(Game, name, fn)
+    Game.RESULT_TEMPLATES = RESULT_TEMPLATES
+    Game.SORT_MENU = SHADOW_MONITOR_MENU
+    Game.SORT_COLUMNS = ("Pokémon", "heart gauge", "location")
 
     # Colosseum's text log patch (Dolphin only) is not in XD.
     G["ScreenText"].poll = lambda self, now: None
@@ -1394,16 +2189,21 @@ _PREFS = [0.0, {}]
 
 
 def _launcher_settings():
-    """The launcher's saved settings (what the game started with), read now and then."""
-    import json, os, time
-    if time.monotonic() - _PREFS[0] > 10:
-        _PREFS[0] = time.monotonic()
+    """The launcher's saved settings: what the game started with, and what is changed on the
+    game's Settings screen (the launcher takes each change into them as it is made)."""
+    import json, os
+    path = os.path.join(os.environ.get("APPDATA", ""), "colosseum-launcher", "preferences.json")
+    try:
+        stamp = (os.path.getmtime(path), os.path.getsize(path))
+    except OSError:
+        return _PREFS[1]
+    if stamp != _PREFS[0]:
         try:
-            path = os.path.join(os.environ.get("APPDATA", ""), "colosseum-launcher", "preferences.json")
             with open(path, encoding="utf-8") as fh:
                 _PREFS[1] = json.load(fh).get("settings", {})
+            _PREFS[0] = stamp
         except (OSError, ValueError):
-            pass
+            pass               # (caught while being written: the last good one)
     return _PREFS[1]
 
 
@@ -1439,7 +2239,8 @@ SCRIPT_THINGS = {
 }
 SCRIPT_WORDS = {"klein": "Professor Krane's", "kakureon": "Kecleon", "door": "door",
                 "tv": "TV", "pc": "PC", "box": "box", "lilya": "Lily's", "mana": "Jovi's",
-                "apart": "apartment", "labo": "lab", "bed": "bed", "hero": "your"}
+                "apart": "apartment", "labo": "lab", "bed": "bed", "hero": "your",
+                "snatchmachine": "Snag Machine", "snatch": "Snag"}
 
 
 def script_thing_name(fname, tips=False):
@@ -1455,8 +2256,31 @@ def script_thing_name(fname, tips=False):
         words = words[1:]
     while words and words[-1] in ("check", "look", "watch"):
         words = words[:-1]
+    if len(words) > 1 and words[-1] in ("l", "r", "a", "b", "c", "1", "2", "3"):
+        words = words[:-1]         # which of a pair ("tv_r", "tv_l"): both are just a TV
     out = [SCRIPT_WORDS.get(w, w) for w in words if w]
     return " ".join(out) if out else None
+
+
+# Words in the game's own talk script names ("talk_163_jiji1"), for people it gives no name.
+TALK_WORDS = {"jiji": "old man", "baba": "old woman", "oba": "woman", "obasan": "woman",
+              "oji": "man", "ojisan": "man", "oyaji": "man", "musume": "girl", "shonen": "boy",
+              "shoujo": "girl", "kodomo": "child", "onna": "woman", "otoko": "man",
+              "boy": "boy", "girl": "girl", "man": "man", "woman": "woman", "dr": "doctor",
+              "guard": "guard", "staff": "staff member", "clerk": "clerk", "nurse": "nurse",
+              "info": "receptionist"}
+
+
+def talk_script_name(fname):
+    """A plain name for someone from their talk script's name, or None:
+    "talk_163_jiji1" gives "old man"."""
+    words = [w.rstrip("0123456789") for w in fname.split("_")]
+    if not words or words[0] != "talk":
+        return None
+    words = [w for w in words[1:] if w and not w.isdigit()]
+    if len(words) == 1 and words[0] in TALK_WORDS:
+        return TALK_WORDS[words[0]]
+    return None
 
 
 def title_words(text):
@@ -1474,6 +2298,12 @@ def title_words(text):
 SPECIAL_MENUS = {
     NAME_LIST_MENU: "name_list_label",
     MOVE_MENU: "move_slot_label",
+    TARGET_MENU: "target_slot_label",
+    SUB_ITEM_MENU: "scent_label",
+    SHADOW_MONITOR_MENU: "shadow_monitor_label",
+    PC_STORAGE_MENU_XD: "pc_storage_label",
+    PC_MENU_XD: "pc_menu_label",
+    ITEM_ACTION_MENU_XD: "text_list_label",
     PARTY_MENU: "party_slot_label",
     SUMMARY_MENU: "summary_label",
     BAG_LIST_MENU: "bag_list_label",
@@ -1487,6 +2317,11 @@ SPECIAL_MENUS = {
     MEMO_VIEW_MENU_XD: "memo_view_label",
     MEMO_MATCHUP_MENU_XD: "memo_matchup_label",
     TIPS_MENU: "msg_list_label",
+    SHOP_CHOICE_MENU: "shop_choice_label",
+    EEVEE_ITEM_MENU: "eevee_item_label",
+    SHOP_LIST_MENU_XD: "shop_slot_label",
+    SHOP_QUANTITY_MENU_XD: "shop_quantity_label",
+    SELL_QUANTITY_MENU: "sell_quantity_label",
 }
 
 PICTURE_MENUS = {
@@ -1530,6 +2365,8 @@ def apply_game(G):
     G["BATTLE_SPOTS"].clear()
     G["WORLD_MAP_ROOM"] = 910
     G["WORLD_MAP_MENU"] = WORLD_MAP_MENU
+    G["SHOP_LIST_MENU"] = SHOP_LIST_MENU_XD
+    G["SHOP_QUANTITY_MENU"] = SHOP_QUANTITY_MENU_XD
     _game_methods(G)
 
 
@@ -1554,7 +2391,8 @@ def apply_main(M):
     M["HEROES"][:] = XD_HEROES
     M["BATTLE_MENU"] = BATTLE_MENU
     M["MOVE_MENU"] = MOVE_MENU
-    M["BATTLE_CHOICE_MENUS"] = {BATTLE_MENU, MOVE_MENU}
+    M["BATTLE_CHOICE_MENUS"] = {BATTLE_MENU, MOVE_MENU, TARGET_MENU}
+    M["TARGET_MENU"] = TARGET_MENU
     for name in ("SHIFT_MENU", "BAG_ACTION_MENU", "PORT_LIST_MENU"):
         M[name] = -1000
     M["PARTY_MENU"] = PARTY_MENU
@@ -1562,6 +2400,8 @@ def apply_main(M):
     M["BATTLE_CHOICES"].update({"GIVE IN": "Give in, to give up the battle",
                                 "Pokémon": "Pokémon, to switch", "ITEM": "Items"})
     M["MENU_KEYS"] = WIN_SYS + 0x14
+    M["HUD_WINDOWS"].clear()
+    M["HUD_WINDOWS"].update({MAIL_SIGN})
     M["PAUSE_MENU"] = PAUSE_MENU
     M["DOOR_REACH"] = 28        # walk right through the doorway: XD's trigger is in its face
     M["DIALOGUE_WINDOW"] = DIALOGUE_MENU      # a scene starts when this opens by itself
