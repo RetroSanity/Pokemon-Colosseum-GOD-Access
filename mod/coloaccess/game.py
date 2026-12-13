@@ -371,8 +371,9 @@ TEXT_LOG_SLOTS = 64
 PICTURE_MENUS = {
     170: ["New Game", "Continue", "Colosseum Battle", "Battle Now", "Options", "Quit"],
     # The pause menu (Start in the field). The PC port adds SETTINGS before EXIT.
-    65: ["Pokémon", "PDA", "Items", "Save", "Settings", "Exit"],
+    65: ["Pokémon", "PDA", "Items", "Save", "Settings", "Quit", "Exit"],
 }
+PAUSE_COUNT_AT = 0x19      # the pause menu window's u8 count of rows (7 with the port's SETTINGS and QUIT)
 
 
 def _half_float(bits):
@@ -476,7 +477,14 @@ SPECIAL_MENUS = {
     37: "pc_item_label",         # the PC's item storage: the list to withdraw (or toss) from
     91: "quantity_digit_label",  # how many to put in the PC: which digit is being changed
     38: "digit3_label",          # how many to take out of the PC: which digit
+    112: "name_choice_label",    # the name screen's NEW NAME and the names it offers
 }
+# The name screen's kinds (lbl_80266DD8, 0x10 each): heading, longest name, the names offered and
+# how many. 0 the player's (the port puts a GBA hero's own name there), 1 your partner's (Rui's),
+# 2 a Pokemon's nickname, 3 a box's.
+NAME_KINDS = 0x80266DD8
+NAME_NEW = 0x2EFD                     # "NEW NAME"
+TITLE_NAME_ROOM = 929                 # a new game's name screen, on the title
 # The P★DA's e-mail.
 MAIL_LIST_MENU = 115
 MAIL_MENU = 116
@@ -505,6 +513,15 @@ FORGET_ROW = 0x803FB382              # u8: the move highlighted, 0 to 4 (4 is th
 FORGET_NEW_MOVE = 0x803FB398         # u16: the move being learned
 PORT_SET_SEL = 0x7229E0              # colosseum.exe .bss: the Settings screen's int sel[4],
                                      # then page (+0x10) and open_ (+0x2C)
+PORT_QUIT_AT = 0x6C1ED0              # colosseum.exe .bss: the Quit pop-up's (host/quitmenu.c) result_,
+                                     # then confirm_yes, pending_opt, sel, stage (+0x10), open_ (+0x1C)
+QUIT_OPTIONS = [("Close Game", "Exit the game and close the window."),
+                ("Main Menu", "Return to the title screen and main menu."),
+                ("Reload Save", "Reload your last saved game from the memory card."),
+                ("Cancel", "Return to the pause menu.")]
+QUIT_CONFIRM = ["Close the game? Any unsaved progress will be lost.",
+                "Return to the main menu? Any unsaved progress will be lost.",
+                "Reload your last save? Any unsaved progress will be lost."]
 SUMMARY_MON_PTR = 0x803FB38C         # -> the Pokemon the summary screen is showing
 SUMMARY_MODE = 0x803FB381            # u8 on the summary's moves page: 2 the page, 3 a move picked
                                      # out (A: its battle effect shown), 4 moving it (A again)
@@ -567,7 +584,7 @@ MOVE_ROW = 0x38                   # +0x01 PP, +0x02 type, +0x04 accuracy, +0x16 
 STAT_NAMES = ["HP", "Attack", "Defense", "Special Attack", "Special Defense", "Speed"]
 TYPE_NAMES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost",
               "Steel", "Mystery", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice",
-              "Dragon", "Dark"]
+              "Dragon", "Dark", "Fairy"]      # Fairy (18): the port's Fairy type setting
 
 
 # How well each type hits each other type (generation 3), where it isn't normal:
@@ -597,6 +614,108 @@ _CHART = {
     "Dragon": {"Steel": .5, "Dragon": 2},
     "Dark": {"Fighting": .5, "Ghost": 2, "Steel": .5, "Psychic": 2, "Dark": .5},
 }
+
+# The port's Fairy type (host/types.c) plays by generation 6's chart: a Fairy move hits Fighting,
+# Dragon and Dark hard and Fire, Poison and Steel softly; Poison and Steel moves hit a Fairy hard,
+# Fighting, Bug and Dark softly and Dragon not at all; and Steel no longer resists Ghost and Dark.
+_CHART_FAIRY = {k: dict(v) for k, v in _CHART.items()}
+_CHART_FAIRY["Fairy"] = {"Fighting": 2, "Dragon": 2, "Dark": 2, "Fire": .5, "Poison": .5, "Steel": .5}
+for _att, _mult in (("Poison", 2), ("Steel", 2), ("Fighting", .5), ("Bug", .5), ("Dark", .5), ("Dragon", 0)):
+    _CHART_FAIRY[_att]["Fairy"] = _mult
+del _CHART_FAIRY["Ghost"]["Steel"], _CHART_FAIRY["Dark"]["Steel"]
+
+
+class PortPacks:
+    """What the launcher's expansion file (the game's COLO_POKEMON_PACKS, host/pokemonpacks.c) says
+    that the game's own tables don't: the names of forms that are rows of their own (Tornadus'
+    Therian Forme, Alolan Geodude...: their rows keep the base's name) and whether the Fairy type
+    is on. Read once (only its small chunks), again if the launcher writes it anew."""
+
+    # Forms with no name in the file: (national number, form) -> words after the name
+    FORM_WORDS = {(710, 1): "small size", (710, 2): "large size", (710, 3): "super size",
+                  (711, 1): "small size", (711, 2): "large size", (711, 3): "super size",
+                  (678, 1): "female", (550, 1): "blue striped", (386, 1): "attack forme",
+                  (386, 2): "defense forme", (386, 3): "speed forme"}
+
+    def __init__(self):
+        self.key = None
+        self.names = {}         # row -> its form's name
+        self.rows = {}          # row -> (base row, form)
+        self.fairy = False
+        self.checked = 0.0
+
+    def refresh(self, proc):
+        now = time.monotonic()
+        if now - self.checked < 10:
+            return
+        self.checked = now
+        try:
+            from .hostui import process_env
+            path = process_env(proc).get("COLO_POKEMON_PACKS") if proc else None
+            st = os.stat(path) if path else None
+        except Exception:
+            return
+        key = (path, st.st_mtime, st.st_size) if st else None
+        if key == self.key:
+            return
+        self.key, self.names, self.rows, self.fairy = key, {}, {}, False
+        if not key:
+            return
+        try:
+            with open(path, "rb") as f:
+                head = f.read(16)
+                if head[:4] != b"CPKM":
+                    return
+                for _ in range(struct.unpack(">I", head[8:12])[0]):
+                    h = f.read(8)
+                    if len(h) < 8:
+                        break
+                    tag, size = h[:4], struct.unpack(">I", h[4:])[0]
+                    if tag in (b"FROW", b"FFAC", b"TYPE"):
+                        self._chunk(tag, f.read(size))
+                        f.seek((-size) % 4, 1)
+                    else:
+                        f.seek((size + 3) & ~3, 1)
+        except Exception as e:
+            logging.info("packs file: %s", e)
+        logging.info("packs file: %d form rows, %d form names, fairy %s",
+                     len(self.rows), len(self.names), self.fairy)
+
+    def _chunk(self, tag, d):
+        if tag == b"TYPE":
+            self.fairy = len(d) > 1 and d[1] > 18
+        elif tag == b"FROW":
+            for i in range(struct.unpack(">I", d[:4])[0]):
+                row, base, form = struct.unpack(">HHB", d[4 + i * 8:9 + i * 8])
+                self.rows[row] = (base, form)
+        elif tag == b"FFAC":
+            at, by_form = 4, {}
+            for _ in range(struct.unpack(">I", d[:4])[0]):
+                species, form, n = struct.unpack(">HHH", d[at:at + 6])
+                at += 8
+                name = d[at:at + n * 2].decode("utf-16-be", "replace").strip()
+                at = (at + n * 2 + 3) & ~3
+                face = struct.unpack(">I", d[at:at + 4])[0]
+                at = (at + 4 + face + 3) & ~3
+                if name:
+                    by_form[(species, form & 0x7F)] = name
+            for (species, form), name in by_form.items():
+                if form == 0:
+                    self.names[species] = name
+            self._by_form = by_form
+
+    def form_name(self, row, base_name, national_of):
+        """The name of the form a row is, or "" for a species' own row."""
+        if row in self.names:
+            return self.names[row].replace("-", " ")
+        if row not in self.rows:
+            return ""
+        base, form = self.rows[row]
+        name = getattr(self, "_by_form", {}).get((base, form))
+        if name:
+            return name.replace("-", " ")
+        words = self.FORM_WORDS.get((national_of(base), form))
+        return "%s %s" % (base_name, words) if words else ""
 
 
 def _effect_words(mult):
@@ -729,7 +848,37 @@ class Game:
         return self.message(self.m.u32(base + index * size + name_off))
 
     def species_name(self, index):
-        return self._table_name(SPECIES_TABLE, index) or SPECIES.get(index, "Pokemon %d" % index)
+        name = self._table_name(SPECIES_TABLE, index) or SPECIES.get(index, "Pokemon %d" % index)
+        form = self.form_name(index, name)
+        return form or name
+
+    def species_national(self, index):
+        base = self.m.lptr(SPECIES_TABLE[1])
+        return self.m.u16(base + index * SPECIES_TABLE[2] + 0x12) if base else 0
+
+    def packs(self):
+        """The launcher's expansion file's forms and Fairy type (Colosseum's numbers: not for XD)."""
+        p = getattr(self, "_packs", None)
+        if p is None:
+            p = self._packs = PortPacks()
+        if not profile.XD:
+            p.refresh(getattr(self.m, "proc", None))
+        return p
+
+    def form_name(self, index, base_name):
+        if profile.XD or index < 400:
+            return ""
+        try:
+            return self.packs().form_name(index, base_name, self.species_national)
+        except Exception:
+            return ""
+
+    def type_chart(self):
+        try:
+            fairy = self.packs().fairy if not profile.XD else False
+        except Exception:
+            fairy = False
+        return _CHART_FAIRY if fairy else _CHART
 
     def move_name(self, move):
         return self._table_name(MOVE_TABLE, move) or MOVES.get(move, "move %d" % move)
@@ -1027,6 +1176,25 @@ class Game:
             idx = struct.unpack(">h", raw[0x18:0x1A])[0]
         return items
 
+    def port_quit(self, host):
+        """The port's Quit pop-up (from the field menu's QUIT, host/quitmenu.c) while it is up:
+        (stage, row, yes, option): stage 0 the list of ways to leave, 1 "Are you sure?" with
+        yes 0 on Cancel and 1 on the option chosen. Its statics are in colosseum.exe's .bss."""
+        try:
+            secs = host._writable_sections()
+            bss = max(secs, key=lambda s: s[1])[0] if secs else 0
+            if not bss:
+                return None
+            raw = host.proc.raw(bss + PORT_QUIT_AT, 0x20)
+        except Exception:
+            return None
+        _, yes, option, row, stage = struct.unpack_from("<5i", raw, 0)
+        is_open = struct.unpack_from("<i", raw, 0x1C)[0]
+        if is_open != 1 or stage not in (0, 1) or not 0 <= row < 4 or yes not in (0, 1) \
+                or not 0 <= option < 4:
+            return None
+        return stage, row, yes, option
+
     def port_settings(self, host):
         """The port's Settings screen (host/settingsmenu.c), from the field menu's SETTINGS:
         (page, row, rows, label, value, hint) while open. Its statics are in colosseum.exe's
@@ -1112,6 +1280,21 @@ class Game:
         if not base or not move:
             return ""
         return self.message(self.m.u32(base + move * MOVE_ROW + 0x2C))
+
+    def name_choice_label(self, position):
+        """The name screen: NEW NAME, then the names it offers. The player's own name screen is on
+        the title; anywhere else "Your name?" is your partner's (WES, SETH, THOMAS for you, RUI,
+        ANCA, YUKI for her: the menu's texts hold only the first list)."""
+        if position == 0:
+            return self.message(NAME_NEW)
+        kind = 0 if self.room() == TITLE_NAME_ROOM else 1
+        try:
+            ptr, count = struct.unpack(">II", self.m.read(NAME_KINDS + kind * 0x10 + 8, 8))
+            if readable(ptr) and 0 < position <= count <= 8:
+                return self.message(self.m.u32(ptr + (position - 1) * 4))
+        except Exception:
+            pass
+        return None
 
     def menu_labels(self, window):
         """All the entries' labels of a window's menu (for filtering)."""
@@ -1704,7 +1887,7 @@ class Game:
                 words.append(" and ".join(types) + " type")
             abilities = self.species_abilities(mon["species_id"])
             if abilities:
-                ability = abilities[mon["pid"] & 1] if len(abilities) > 1 else abilities[0]
+                ability = abilities[mon.get("ability_bit", mon["pid"] & 1)] if len(abilities) > 1 else abilities[0]
                 if ability < len(ABILITIES):
                     words.append("Ability " + ABILITIES[ability])
             stats = mon["stats"]
@@ -1947,7 +2130,7 @@ class Game:
         info = self.move_info(move)
         if not info or info["power"] <= 1 or info["type"] >= len(TYPE_NAMES):
             return None
-        hits = _CHART.get(TYPE_NAMES[info["type"]], {})
+        hits = self.type_chart().get(TYPE_NAMES[info["type"]], {})
         mult = 1.0
         for t in self.species_types(target["species_id"]):
             mult *= hits.get(t, 1)
@@ -3315,6 +3498,7 @@ def parse_pokemon(raw):
         "shadow": (struct.unpack(">H", raw[0xD8:0xDA])[0] != 0
                    and struct.unpack(">i", raw[0xDC:0xE0])[0] >= 0),
         "egg": raw[0xCB] != 0,
+        "ability_bit": raw[0xCC] & 1,     # which of its species' two abilities (not the PID's bit)
         "pid": struct.unpack(">I", raw[4:8])[0],
         # Max HP, Attack, Defense, Sp. Atk, Sp. Def, Speed
         "stats": struct.unpack(">6H", raw[0x8C:0x98]),

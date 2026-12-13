@@ -24,11 +24,12 @@ from . import game as game_mod
 from .beacon import Beacon
 from .sound3d import Space3D
 from .autowalk import AutoWalker, WAYS
-from .hostui import HostUI, SavePicker, HEROES, STARTER_INFO, STARTER_LEVEL, STARTER_HEADINGS, STARTER_HINT
+from .hostui import process_env, HostUI, SavePicker, HEROES, STARTER_INFO, STARTER_LEVEL, STARTER_HEADINGS, STARTER_HINT
 from .describe import Descriptions, page_number
 from .capture import Capturer
 
 from . import profile
+from . import keybinds
 ROOT = profile.ROOT
 LOG_FILE = profile.user(profile.LOG_NAME)
 
@@ -213,8 +214,11 @@ class Keys:
     """Edge-triggered key presses, only while the game (or this window) is in front."""
 
     def __init__(self, names):
+        self.set_codes(names)
+
+    def set_codes(self, names):
         self.codes = {name: code for name, code in names.items()}
-        self.down = {name: False for name in names}
+        self.down = {name: bool(user32.GetAsyncKeyState(code) & 0x8000) for name, code in names.items()}
 
     def pressed(self):
         # Alt or Ctrl held means a Windows shortcut (Alt+F4 closes the game), not a mod key.
@@ -246,7 +250,10 @@ class App:
         self.speech = Speech()
         self.mem = Memory()
         self.game = Game(self.mem)
-        self.keys = Keys(KEYS)
+        self.binds = keybinds.Binds()
+        self.keys = Keys(self.binds.key_codes())
+        self._capture = None       # choosing a new key: (action, until, keys down when it began)
+        self._modsub = None        # in the mod settings' keyboard or controller list
         self.descriptions = Descriptions()
         self.capture = Capturer()
         self._page_key = None         # (message, page) of the dialogue showing now
@@ -525,7 +532,115 @@ class App:
             ("3D beeps", "on" if (b.use_3d and (self.space.available or b.binaural is not None))
              else "off", switch(b.toggle_3d)),
             ("Beep volume", "%d percent" % b.volume, self.change_volume),
+            ("Keyboard keys", "press right to change them", lambda step: self.open_binds("keyboard")),
+            ("Controller buttons", "press right to change them", lambda step: self.open_binds("controller")),
         ]
+
+    # ---- the mod's keys and buttons (mod settings: Keyboard keys, Controller buttons)
+
+    def open_binds(self, kind):
+        self._modsub = (kind, 0)
+        if kind == "keyboard":
+            intro = ("Keyboard keys. Up and down to choose, right then press the new key, "
+                     "left for its first key. ")
+        else:
+            intro = "Controller buttons. Up and down to choose, left and right to change the button. "
+        self.say_bind(intro)
+        return True
+
+    def bind_rows(self):
+        return [None] + [a for a, _, _ in keybinds.ACTIONS]
+
+    def say_bind(self, prefix=""):
+        kind, at = self._modsub
+        action = self.bind_rows()[at]
+        if action is None:
+            text = "Back to mod settings, press right."
+        elif kind == "keyboard":
+            text = "%s, %s." % (keybinds.WORDS[action], keybinds.key_name(self.binds.keys.get(action)))
+        else:
+            text = "%s, %s." % (keybinds.WORDS[action], self.binds.pad_words(action))
+        self.speech.say(prefix + text, interrupt=True)
+
+    def binds_input(self, pressed):
+        """Up, down, left and right in the keyboard or controller list."""
+        kind, at = self._modsub
+        rows = self.bind_rows()
+        if pressed & (K_UP | K_DOWN):
+            self._capture = None
+            at = (at + (1 if pressed & K_DOWN else -1)) % len(rows)
+            self._modsub = (kind, at)
+            self.say_bind()
+            return
+        if not pressed & (K_LEFT | K_RIGHT):
+            return
+        action = rows[at]
+        if action is None:
+            self._modsub = None
+            self._capture = None
+            self.say_mod_setting()
+            return
+        if kind == "controller":
+            words = self.binds.step_pad(action, 1 if pressed & K_RIGHT else -1)
+            self.speech.say(words + ".", interrupt=True)
+        elif pressed & K_RIGHT:
+            self._capture = (action, time.monotonic() + 10, self._keys_down())
+            self.speech.say("Press the new key for %s. Escape to leave it as it is."
+                            % keybinds.WORDS[action].lower(), interrupt=True)
+        else:
+            self._capture = None
+            other = self.binds.reset_key(action)
+            self.keys.set_codes(self.binds.key_codes())
+            words = "%s, %s." % (keybinds.WORDS[action], keybinds.key_name(self.binds.keys[action]))
+            if other:
+                words += " %s now has %s." % (keybinds.WORDS[other], keybinds.key_name(self.binds.keys[other]))
+            self.speech.say(words, interrupt=True)
+
+    @staticmethod
+    def _keys_down():
+        return {vk for vk in range(8, 0xFF) if user32.GetAsyncKeyState(vk) & 0x8000}
+
+    def watch_key_capture(self):
+        """Choosing a new key: the next key pressed (one the game doesn't use)."""
+        if self._capture is None:
+            return
+        action, until, before = self._capture
+        if time.monotonic() > until:
+            self._capture = None
+            self.speech.say("No key pressed: %s stays %s." % (
+                keybinds.WORDS[action].lower(), keybinds.key_name(self.binds.keys.get(action))), interrupt=True)
+            return
+        down = self._keys_down()
+        new = sorted(vk for vk in down - before if vk not in keybinds.NOT_KEYS)
+        self._capture = (action, until, down)
+        if not new:
+            return
+        new = [vk for vk in new if vk not in (0x25, 0x26, 0x27, 0x28)]   # (the menu's arrows)
+        if not new:
+            return
+        vk = new[0]
+        if vk == 0x1B:
+            self._capture = None
+            self.speech.say("Left as %s." % keybinds.key_name(self.binds.keys.get(action)), interrupt=True)
+            return
+        if vk in keybinds.GAME_KEYS:
+            self.speech.say("%s is used by the game. Press another key, or Escape." % keybinds.key_name(vk),
+                            interrupt=True)
+            return
+        self._capture = None
+        other = self.binds.set_key(action, vk)
+        self.keys.set_codes(self.binds.key_codes())
+        words = "%s is now %s." % (keybinds.WORDS[action], keybinds.key_name(vk))
+        if other:
+            words += " %s, which had it, now has %s." % (
+                keybinds.WORDS[other], keybinds.key_name(self.binds.keys.get(other)))
+        self.speech.say(words, interrupt=True)
+
+    def help_text(self):
+        rest = HELP[HELP.index("On the controller"):]
+        return ("Keys, while the game is the active window. " + self.binds.help_keys() +
+                " The pause menu has a Mod settings row at the bottom: press right on it to open it. "
+                "There you can change these keys and the controller buttons. " + rest)
 
     def change_volume(self, step):
         value = self.beacon.change_volume(step)
@@ -553,7 +668,31 @@ class App:
                 texts = []
             if len(texts) >= 2:
                 return len(texts) - 1
+        # The PC port adds SETTINGS and QUIT (each can be switched off): the window knows its rows.
+        try:
+            n = self.mem.u8(win["addr"] + game_mod.PAUSE_COUNT_AT)
+        except Exception:
+            n = 0
+        if 4 <= n <= 9:
+            self._pause_labels(n)
+            return n - 1
         return PAUSE_LAST
+
+    def _pause_labels(self, n):
+        """The pause menu's row names for n rows (they are pictures, so the mod names them)."""
+        if getattr(self, "_pause_n", None) == n:
+            return
+        self._pause_n = n
+        names = ["Pokémon", "PDA", "Items", "Save"]
+        extra = ["Settings", "Quit"]
+        if n == 6:
+            try:
+                env = process_env(self.mem.proc)
+            except Exception:
+                env = {}
+            extra = ["Quit"] if env.get("COLO_SETTINGS_MENU") == "0" else ["Settings"]
+        names = (names + extra)[:n - 1] + ["Exit"]
+        PICTURE_MENUS[PAUSE_MENU] = names
 
     def watch_pause_menu(self):
         """An extra row at the bottom of the pause menu, "Mod settings", and the menu wrapping
@@ -569,6 +708,9 @@ class App:
                         and not w["closing"]), None)
         if win is None:
             self._modrow, self._modset, self._pm_pending, self._pm_cursor = False, None, None, None
+            self._modsub = None
+            if self._capture is not None:
+                self._capture = None
             self._pm_keys = g.m.u16(MENU_KEYS)
             return
         keys = g.m.u16(MENU_KEYS)
@@ -594,6 +736,10 @@ class App:
             # In the settings: the game's cursor stays on Exit underneath.
             if cursor != last:
                 put_cursor(last)
+            if self._modsub is not None:
+                self.binds_input(pressed)
+                self._pm_cursor = last
+                return
             items = self.mod_settings()
             if pressed & (K_UP | K_DOWN):
                 self._modset = (self._modset + (1 if pressed & K_DOWN else -1)) % len(items)
@@ -602,7 +748,7 @@ class App:
                 name, value, change = items[self._modset]
                 if change(1 if pressed & K_RIGHT else -1) is None:
                     self.speech.say("%s is not available." % name, interrupt=True)
-                else:
+                elif self._modsub is None:
                     self.say_mod_setting()
             self._pm_cursor = last
             return
@@ -2507,6 +2653,33 @@ class App:
         self._ps_seen = (key, value)
         self.speech.say(words, interrupt=True)
 
+    def watch_port_quit(self):
+        """The port's Quit pop-up, from the pause menu's QUIT."""
+        if not hasattr(self, "host") or profile.XD:
+            return
+        state = self.game.port_quit(self.host)
+        last = getattr(self, "_quit_seen", None)
+        self._quit_seen = state
+        if state is None or state == last:
+            return
+        stage, row, yes, option = state
+        if stage == 0:
+            label, hint = game_mod.QUIT_OPTIONS[row]
+            words = "%s. %s" % (label, hint)
+            if last is None:
+                words = ("Quit. Choose how you want to leave this session. Up and down to choose, A to "
+                         "pick, B to go back. " + words)
+            elif last[0] == 1:
+                words = "Back to the list. " + words
+        else:
+            choice = game_mod.QUIT_OPTIONS[option][0] if yes else "Cancel"
+            if last is None or last[0] != 1:
+                words = ("Are you sure? %s Left and right choose, A to confirm, B to go back. %s." % (
+                    game_mod.QUIT_CONFIRM[option] if option < 3 else "", choice))
+            else:
+                words = choice + "."
+        self.speech.say(words, interrupt=True)
+
     def watch_save_picker(self):
         """The port's own save list at the title's New Game and Continue (host/saveslots.c):
         which save a new game goes on, or which save to play."""
@@ -2642,8 +2815,12 @@ class App:
             return
         import re
         m = re.match(r"No\.?\s*(\d+)\s+(.+)", info)
-        name, number = (m.group(2).strip(), "number %d" % int(m.group(1))) if m else (info, "")
-        types = self.starter_types(name)
+        name, national = (m.group(2).strip(), int(m.group(1))) if m else (info, 0)
+        number = "number %d" % national if national else ""
+        sid = self.starter_species(at, name, national)
+        if sid:
+            name = self.game.species_name(sid) or name     # a form's own name (Alola Geodude...)
+        types = self.starter_types(sid)
         text = ", ".join(t for t in (name, types, number) if t) + "."
         if self._starter is None or self._starter[0] != step:
             heading = self.game.message(STARTER_HEADINGS[step])
@@ -2655,31 +2832,73 @@ class App:
             self.say(text, interrupt=True)
         self._starter = key
 
-    def starter_types(self, name):
-        """The types of the species with this (shown) name, for the starter picker."""
-        cache = getattr(self, "_species_by_name", None)
-        if cache is None:
-            cache = {}
-            g = self.game
-            for sid in range(1, 500):
-                try:
-                    n = g.species_name(sid)
-                except Exception:
+    def starter_pool(self):
+        """The starter picker's list, as host/starters.c makes it (make_pool): every species row with a
+        national number, by its name (capitals, E for an accented E, no spaces or marks, 11 letters),
+        then its number, then its row. Rows of a form keep their base's name, so where the picker shows
+        two TORNADUS this tells which is which."""
+        g = self.game
+        from .game import SPECIES_TABLE
+        try:
+            count = g.m.u32(g.m.lptr(SPECIES_TABLE[0]))
+        except Exception:
+            return []
+        cached = getattr(self, "_starter_pool", None)
+        if cached and cached[0] == count:
+            return cached[1]
+        rows = []
+        for sid in range(1, min(count, 4096)):
+            national = g.species_national(sid)
+            if not national:
+                continue
+            raw = g._table_name(SPECIES_TABLE, sid) or ""
+            key = []
+            for ch in raw:
+                c = ord(ch)
+                if ord("a") <= c <= ord("z"):
+                    c -= 32
+                if c in (0xE9, 0xC9):
+                    c = ord("E")
+                if ch in " .'-":
+                    continue
+                key.append(c)
+                if len(key) == 11:
                     break
-                if n:
-                    cache.setdefault(n.upper(), sid)
-            self._species_by_name = cache
-        sid = cache.get(name.upper())
+            rows.append((tuple(key), national, sid, raw))
+        rows.sort(key=lambda r: (r[0], r[1]))
+        pool = [(sid, national, raw) for _, national, sid, raw in rows]
+        self._starter_pool = (count, pool)
+        logging.info("starter pool: %d species", len(pool))
+        return pool
+
+    def starter_species(self, at, name, national):
+        """The species row the starter picker's cursor is on: its place in the list, checked against
+        the number and name it shows; else the first row with that name and number."""
+        try:
+            pool = self.starter_pool()
+        except Exception as e:
+            logging.info("starter pool: %s", e)
+            pool = []
+        up = name.upper()
+        if 0 <= at < len(pool):
+            sid, nat, raw = pool[at]
+            if (not national or nat == national) and raw.upper() == up:
+                return sid
+        for sid, nat, raw in pool:
+            if raw.upper() == up and (not national or nat == national):
+                return sid
+        return 0
+
+    def starter_types(self, sid):
+        """The types of a species row, for the starter picker: "dark type", "rock and ground type"."""
         if not sid:
             return ""
         try:
             types = self.game.species_types(sid)
         except Exception:
             return ""
-        if isinstance(types, (list, tuple)):
-            types = [t for i, t in enumerate(types) if t and t not in types[:i]]
-            return " and ".join(types).lower() + " type" if types else ""
-        return str(types)
+        types = [t for i, t in enumerate(types) if t and t not in types[:i]]
+        return " and ".join(types).lower() + " type" if types else ""
 
     def watch_pad(self):
         """Hold the left bumper for the list of things nearby."""
@@ -2715,6 +2934,12 @@ class App:
                                 "controller. Press Alt and Tab to go back to it.", interrupt=True)
         if not game_in_front():
             self._list_open = False
+            return
+        # The mod's own actions on the controller (set in the mod settings: LB and the right stick...)
+        hits = self.binds.pad_pressed(held, pressed)
+        if hits:
+            for name in hits:
+                self.handle_key(name)
             return
         # Both bumpers held together: a description of how this area looks.
         both = gpad.LB | gpad.RB
@@ -2828,7 +3053,7 @@ class App:
         elif name == "target":
             self.follow_highlight()
         elif name == "help":
-            self.speech.say(HELP, interrupt=True, remember=False)
+            self.speech.say(self.help_text(), interrupt=True, remember=False)
         elif name == "where":
             room = g.room()
             if room == 0xFFFF:
@@ -2901,7 +3126,9 @@ class App:
             self._safely(self.check_bindings)
             self.room = None
         for name in self.keys.pressed():
-            self.handle_key(name)
+            if self._capture is None:
+                self.handle_key(name)
+        self._safely(lambda: self.watch_key_capture())
         self._safely(lambda: self.watch_pad())
         self._safely(lambda: self.watch_picker())
         self._safely(lambda: self.watch_starters())
@@ -2911,6 +3138,7 @@ class App:
         self._safely(lambda: self.watch_descriptions())
         self._safely(lambda: self.watch_pause_menu())
         self._safely(lambda: self.watch_port_settings())
+        self._safely(lambda: self.watch_port_quit())
         self._safely(lambda: self.watch_save_picker())
         self._safely(lambda: self.watch_menus())
         self._safely(lambda: self.watch_name_entry())

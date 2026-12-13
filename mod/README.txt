@@ -230,8 +230,34 @@ wraps round: down from Mod settings goes back to the top. On Mod settings,
 press right to open it. Then up and down choose a setting (round and
 round), and left or right change it: audio descriptions, pictures for new
 descriptions and 3D beeps (on or off), and beep volume (10 to 100 percent,
-for the beeps that lead you and the notes when you arrive). Press B to leave. Don't press
-A there: the game's own Exit is underneath, so A just closes the menu.
+for the beeps that lead you and the notes when you arrive), Keyboard keys
+and Controller buttons. Press B to leave. Don't press A there: the game's
+own Exit is underneath, so A just closes the menu.
+
+Changing the mod's keys and buttons
+In Mod settings, press right on Keyboard keys or Controller buttons. Up and
+down go through the mod's actions (repeat, party, money, where you are...),
+saying each one's key or button; the first row, Back to mod settings, takes
+you back with right. Everything goes round and round.
+Keyboard keys: press right on an action, then press the new key. Keys the
+game uses (Space, X, C, Shift, V, F, Z, Q, E, Enter, 1 to 4, WASD, the
+arrows, IJKL, G, Tab, Ctrl and so on) can't be used, so the mod says so and
+waits for another; Escape leaves it as it was. If another action had that
+key, the two swap. Left on an action puts its first key back.
+Controller buttons: left and right go through the buttons the mod can use
+without getting in the game's way: LB with the right stick pushed a way,
+LB with a trigger, LB with X, Y, Back or Start (the game hears those too),
+the right stick on its own, or no button. A button another action has is
+passed over. To start with: LB and right stick up repeats, down says where
+you are, left your party, right reads the screen; LB and the left trigger
+says everyone's HP in a battle, and LB and the right trigger the help.
+The 0 key's help says the keys and buttons as you have set them.
+
+The pause menu's Quit
+The port's QUIT row opens a pop-up, which is read: Close Game, Main Menu,
+Reload Save and Cancel, each with what it does. Choosing one of the first
+three asks "Are you sure?": left and right go between Cancel (where it
+starts) and the choice, A confirms, B goes back.
 
 Scenes
 Scenes start and end without any sound. Scenes can go quiet for a long time

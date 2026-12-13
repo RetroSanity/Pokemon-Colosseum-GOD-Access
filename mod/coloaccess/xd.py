@@ -225,6 +225,7 @@ def parse_pokemon(raw):
         "heart": -1,
         "shadow": False,
         "egg": bool(raw[0x1D] & 0x80),
+        "ability_bit": 1 if raw[0x1D] & 0x40 else 0,
         "pid": struct.unpack(">I", raw[0x28:0x2C])[0],
         "stats": struct.unpack(">6H", raw[0x90:0x9C]),
     }
