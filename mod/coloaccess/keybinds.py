@@ -71,10 +71,11 @@ PAD_CHOICES = [
     ("rs_down", "right stick down", 0, gpad.RS_DOWN),
     ("rs_left", "right stick left", 0, gpad.RS_LEFT),
     ("rs_right", "right stick right", 0, gpad.RS_RIGHT),
+    ("r3", "pressing the right stick in, on its own", 0, gpad.R3),
 ]
 PAD = {c[0]: c for c in PAD_CHOICES}
 DEFAULT_PAD = {"repeat": "lb_rs_up", "where": "lb_rs_down", "party": "lb_rs_left",
-               "screen": "lb_rs_right", "battle": "lb_lt", "help": "lb_rt"}
+               "screen": "lb_rs_right", "battle": "lb_lt", "help": "lb_rt", "money": "r3"}
 
 _NAMES = {0x08: "Backspace", 0x09: "Tab", 0x0D: "Enter", 0x1B: "Escape", 0x20: "Space",
           0x21: "Page Up", 0x22: "Page Down", 0x23: "End", 0x24: "Home", 0x25: "Left arrow",
@@ -140,6 +141,8 @@ class Binds:
         for a, c in (saved.get("controller_buttons") or {}).items():
             if a in self.pad and c in PAD:
                 self.pad[a] = c
+        if self.pad.get("money", "none") == "none" and "r3" not in self.pad.values():
+            self.pad["money"] = "r3"        # (added later: money on the right stick pressed in)
 
     # ---- keyboard
 
@@ -186,6 +189,8 @@ class Binds:
         for action, cid in self.pad.items():
             _, _, need, button = PAD[cid]
             if button and pressed & button and held & need == need:
+                if not need and held & LB:
+                    continue                # (with LB held these buttons do the list's things)
                 hits.append(action)
         return hits
 

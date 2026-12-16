@@ -1,6 +1,6 @@
 # Pokemon Colosseum GOD Access
 
-A screen reader mod for the PC port of Pokémon Colosseum that lets blind players play the whole story with an Xbox controller.
+A screen reader mod for the PC ports of Pokémon Colosseum and Pokémon XD: Gale of Darkness that lets blind players play the whole story of both games with an Xbox controller. It works out which game you are playing by itself.
 
 It reads the game out loud through your screen reader (NVDA, JAWS, Narrator, ZDSR, System Access and others) or, with none running, through a Windows voice. It tells you what is around you, leads you there with 3D sound or walks you there by itself, and describes the story scenes and every area of the story, through to the ending.
 
@@ -17,10 +17,19 @@ It reads the game out loud through your screen reader (NVDA, JAWS, Narrator, ZDS
 - Mod settings on the pause menu: audio descriptions, 3D sound and beep volume.
 - Installs with one file and updates itself: it checks for a new version each time the game starts.
 
+## Pokémon XD: Gale of Darkness
+
+Everything above works in Pokémon XD too, and the story can be played through to the ending. On top of that:
+
+- Auto walk solves the puzzles on the way to what you picked: it pushes the crates on the wrecked ship and in the Cipher Key Lair, pushes Citadark Isle's stone blocks into the lava to make stepping stones, rides the moving platforms, and takes the cranes on the fortress's fifth floor (going up and dropping through the floor panels when a platform can only be reached from above). It tells you what it is doing, and any button stops it.
+- The Purify Chamber, the PC with your party beside the box, Poké Spots and their snacks, the Shadow Monitor and the P★DA are read.
+- Audio descriptions of the story scenes and movies, from the opening to the ending, and descriptions of the story's main areas when you hold both bumpers.
+- The mod says "XD PC Access ready" when the game has started.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- The PC port of Pokémon Colosseum, set up with the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher/releases/latest) (download it from its latest release; it builds the game from your own Pokémon Colosseum disc image, the USA version). The game is not included here.
+- The PC port of Pokémon Colosseum or of Pokémon XD: Gale of Darkness (or both), set up with the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher/releases/latest) (download it from its latest release; it builds the game from your own disc image, the USA version). The games are not included here.
 - Python 3 (the installer offers to install it if it is missing)
 - An Xbox controller, or the keyboard
 - A screen reader is recommended; without one, a Windows voice is used
@@ -30,7 +39,7 @@ It reads the game out loud through your screen reader (NVDA, JAWS, Narrator, ZDS
 
 1. Download the zip from the [latest release](https://github.com/RetroSanity/Pokemon-Colosseum-GOD-Access/releases/latest) and unzip it anywhere.
 2. Run Install Colosseum GOD Access.bat. It checks for Python, puts the mod in its own folder, Colosseum PC Access, in your Documents, and asks whether the mod should start by itself whenever you play.
-3. Start Pokémon Colosseum from the Colosseum Launcher. The mod says "Colosseum PC Access ready" when the game has started. If you chose not to have it start by itself, run Start Colosseum PC Access.bat in the mod's folder each time you play.
+3. Start Pokémon Colosseum or Pokémon XD from the Colosseum Launcher. The mod says "Colosseum PC Access ready" or "XD PC Access ready" when the game has started. If you chose not to have it start by itself, run Start Colosseum PC Access.bat in the mod's folder each time you play Colosseum, or Start XD PC Access.bat in its xd folder for XD.
 
 The first time, the mod asks you to close the game and start it again once, so that it can take over the D-pad while you hold the left bumper.
 
@@ -59,12 +68,12 @@ The mod updates itself each time the game starts and says "Updated to version" w
 
 ## Reporting a problem
 
-Everything the mod says is written to coloaccess.log in the mod's folder. Please say what you were doing and where in the game you were, and attach the log, when you report a problem in [Issues](https://github.com/RetroSanity/Pokemon-Colosseum-GOD-Access/issues).
+Everything the mod says is written to coloaccess.log in the mod's folder (for Pokémon XD, to xdaccess.log in its xd folder). Please say what you were doing and where in the game you were, and attach the log, when you report a problem in [Issues](https://github.com/RetroSanity/Pokemon-Colosseum-GOD-Access/issues).
 
 ## Credits and licences
 
 - Made by RetroSanity.
-- The PC port of Pokémon Colosseum and the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher) are by chasem-dev, built from the [pkmn-colosseum](https://github.com/dougchansan/pkmn-colosseum) decompilation. Without them there would be nothing to make accessible.
+- The PC port of Pokémon Colosseum and the [Colosseum Launcher](https://github.com/chasem-dev/colosseum-launcher) are by chasem-dev, built from the [pkmn-colosseum](https://github.com/dougchansan/pkmn-colosseum) decompilation; the launcher sets up the PC port of Pokémon XD too. Without them there would be nothing to make accessible.
 - [Prism](https://github.com/ethindp/prism) by ethindp for screen reader and Windows voice support (prism.dll, MPL 2.0)
 - [Steam Audio](https://valvesoftware.github.io/steam-audio/) for the 3D sound (phonon.dll, Apache 2.0)
 - [OpenAL Soft](https://openal-soft.org/) for the sound output (LGPL)
@@ -72,4 +81,4 @@ Everything the mod says is written to coloaccess.log in the mod's folder. Please
 
 Their licences are in the lib folder of the download.
 
-Pokémon Colosseum belongs to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is a fan-made accessibility project. It contains no game code, graphics, sound or ISO; you need your own copy of the game. So that it can describe the game, the mod carries some information about it, such as the names of places and people and descriptions of scenes and areas.
+Pokémon Colosseum and Pokémon XD: Gale of Darkness belong to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is a fan-made accessibility project. It contains no game code, graphics, sound or ISO; you need your own copy of the games. So that it can describe the game, the mod carries some information about it, such as the names of places and people and descriptions of scenes and areas.

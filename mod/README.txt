@@ -1,7 +1,9 @@
 Colosseum PC Access
-A screen reader companion for the native PC port of Pokemon Colosseum
-(the one the Orre / Colosseum Launcher sets up). Built from Colosseum Access,
-the Dolphin version.
+A screen reader companion for the native PC ports of Pokemon Colosseum and
+Pokemon XD: Gale of Darkness (the ones the Orre / Colosseum Launcher sets
+up). Built from Colosseum Access, the Dolphin version. It works out which of
+the two games you are playing by itself; for XD it calls itself XD PC
+Access (see "Pokemon XD" below).
 
 What it does
 It runs next to the game, reads the game's memory and speaks through your
@@ -37,6 +39,27 @@ PC Access.bat") and downloads only the files that changed. When it has
 updated, it says "Updated to version" and the version after "ready". Your
 settings, logs and what the mod has learned are never replaced. To stop it
 updating, put a file called no_updates.txt in the mod's folder.
+
+Pokemon XD
+The mod works the same way in Pokemon XD: Gale of Darkness, with the same
+keys and buttons, and the story can be played through to the ending. The mod says "XD PC Access ready"
+when XD has started. Its settings, log (xdaccess.log), pictures and what it
+learns are kept in the xd folder inside this one, with its names and
+descriptions in xd\xddata. It starts by itself with XD the same way as with
+Colosseum; to start it by hand, run "Start XD PC Access.bat" in the xd
+folder.
+
+In XD, auto walk also solves the puzzles on the way to what you picked: it
+pushes the crates on the wrecked ship and in the Cipher Key Lair, pushes
+Citadark Isle's white stone blocks into the lava to make stepping stones,
+rides the moving platforms on the fortress's fourth floor, and takes the
+cranes on the fifth floor, going up to the sixth floor and dropping through
+its light blue panels when a platform can only be reached from above. It
+says what it is doing; any button stops it.
+
+The Purify Chamber, the PC with your party beside the box, Poke Spots and
+their snacks, the Shadow Monitor and the P*DA are read, and the story scenes
+and movies are described from the opening to the ending.
 
 What it reads by itself
 - Dialogue boxes, one page at a time, as each page appears.
@@ -328,19 +351,21 @@ Pokemon Colosseum. The mod's keyboard keys are ignored while Alt or Ctrl is
 held, so Alt+F4 closes the game without the mod saying anything.
 
 If something reads wrongly
-Everything spoken is also written to coloaccess.log in this folder. Tell
+Everything spoken is also written to coloaccess.log in this folder (for XD,
+to xdaccess.log in the xd folder). Tell
 Claude what you were doing and roughly when, and it can look at the log.
 
 Credits and licences
 Made by RetroSanity. The PC port of Pokemon Colosseum and the Colosseum
 Launcher are by chasem-dev (github.com/chasem-dev/colosseum-launcher), built
-from the pkmn-colosseum decompilation (github.com/dougchansan/pkmn-colosseum).
+from the pkmn-colosseum decompilation (github.com/dougchansan/pkmn-colosseum);
+the launcher sets up the PC port of Pokemon XD too.
 Speech: Prism by ethindp (github.com/ethindp/prism, MPL 2.0; lib\prism.dll,
 licences in lib\prism-licences), and the NVDA Controller Client. 3D sound:
 Steam Audio (lib\phonon.dll, Apache 2.0, lib\SteamAudio-LICENSE.txt) and
 OpenAL Soft (lib\openal_soft.dll, LGPL, lib\OpenAL-COPYING.txt).
-Pokemon Colosseum belongs to Nintendo, Creatures, GAME FREAK and The Pokemon
-Company. This is a fan-made accessibility project with no game files in it.
+Pokemon Colosseum and Pokemon XD belong to Nintendo, Creatures, GAME FREAK and
+The Pokemon Company. This is a fan-made accessibility project with no game files in it.
 
 The dev folder
 The dev folder, if there is one, holds a helper Claude uses to test against

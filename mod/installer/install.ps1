@@ -1,4 +1,4 @@
-# Installs Colosseum PC Access (Pokemon Colosseum GOD Access) for the PC port of Pokemon Colosseum.
+# Installs Colosseum PC Access (Pokemon Colosseum GOD Access) for the PC ports of Pokemon Colosseum and Pokemon XD.
 # Run "Install Colosseum GOD Access.bat", which runs this. It can be run again at any time.
 param([string]$Target = '', [switch]$NoAutoStart)
 $ErrorActionPreference = 'Continue'
@@ -15,12 +15,12 @@ function Ask($question) {
     return ($answer -eq '' -or $answer -match '^[Yy]')
 }
 
-Say "Installing $Title, the screen reader mod for Pokemon Colosseum on PC."
+Say "Installing $Title, the screen reader mod for Pokemon Colosseum and Pokemon XD on PC."
 Say ''
 
 # 1. The game: the Colosseum Launcher sets up the PC port.
 if (-not (Test-Path (Join-Path $env:APPDATA 'colosseum-launcher'))) {
-    Say 'Note: the Colosseum Launcher was not found. The mod needs the PC port of Pokemon Colosseum that the launcher sets up. You can still install the mod now and set the game up afterwards.'
+    Say 'Note: the Colosseum Launcher was not found. The mod needs the PC port of Pokemon Colosseum or Pokemon XD that the launcher sets up. You can still install the mod now and set the game up afterwards.'
     Say ''
 }
 
@@ -87,10 +87,10 @@ if ($Src.TrimEnd('\') -ieq $Dest.TrimEnd('\')) {
 }
 
 # 4. Start the mod by itself whenever the game runs.
-if ((-not $NoAutoStart) -and (Ask 'Start the mod by itself whenever you play Pokemon Colosseum?')) {
+if ((-not $NoAutoStart) -and (Ask 'Start the mod by itself whenever you play Pokemon Colosseum or Pokemon XD?')) {
     $auto = Join-Path $Dest 'coloaccess_auto.pyw'
     $lines = @(
-        "' Starts Colosseum PC Access's helper with Windows: it runs the mod whenever Pokemon Colosseum runs."
+        "' Starts Colosseum PC Access's helper with Windows: it runs the mod whenever Pokemon Colosseum or Pokemon XD runs."
         "' Delete this file to stop it."
         'Set sh = CreateObject("WScript.Shell")'
         ('sh.CurrentDirectory = "{0}"' -f $Dest)
@@ -101,7 +101,7 @@ if ((-not $NoAutoStart) -and (Ask 'Start the mod by itself whenever you play Pok
     Say 'Done: the mod now starts by itself with the game, and checks for updates each time.'
 } else {
     if ((-not $NoAutoStart) -and (Test-Path $Vbs)) { Remove-Item $Vbs }
-    Say ('Then run "Start Colosseum PC Access.bat" in {0} each time you play. It checks for updates too.' -f $Dest)
+    Say ('Then run "Start Colosseum PC Access.bat" in {0} each time you play Colosseum, or "Start XD PC Access.bat" in its xd folder for XD. They check for updates too.' -f $Dest)
 }
 
 # 5. The latest version from GitHub.
@@ -112,4 +112,4 @@ Pop-Location
 
 Say ''
 Say "$Title is installed in $Dest. README.txt there explains everything."
-Say 'Start Pokemon Colosseum from the Colosseum Launcher. The mod says "Colosseum PC Access ready" when the game has started.'
+Say 'Start Pokemon Colosseum or Pokemon XD from the Colosseum Launcher. The mod says "Colosseum PC Access ready" or "XD PC Access ready" when the game has started.'

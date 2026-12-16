@@ -9,6 +9,7 @@ apply_game() is run at the end of game.py and apply_main() at the end of main.py
 mod is set up for XD (profile.XD).
 """
 import json
+import math
 import os
 import re
 import struct
@@ -83,11 +84,28 @@ TARGET_MENU = 92              # who a move is aimed at (double battles)
 ITEM_ACTION_MENU_XD = 45      # USE, GIVE, TOSS, CANCEL for a thing in the bag
 PC_STORAGE_MENU_XD = 218      # the PC's Pokemon Storage: a box of 30 (6 by 5)
 PC_MENU_XD = 122              # the PC's first menu
+PC_MENU4_XD = 123             # the same once the Purify Chamber is built (four rows)
 PC_ROOMS_XD = {913}           # the PC's screens
+# The Purify Chamber (host/.. pkmn-xd menuHologram.cpp, menuReliveHall.cpp, reliveHall.cpp).
+RELIVE_ROOM = 934             # its hologram and edit screens
+RELIVE_OFFSET = 0x1D690       # in the save data: 9 SETS of 0x3D8 (4 regular Pokemon, then the Shadow one)
+RELIVE_SET = 0x3D8
+HOLOGRAM_PTR = 0x804EA748     # -> the hologram menu (CMenuHologram): its SET as an int followed by
+                              # a pointer to that SET (the edit screen's object keeps them so too)
+# The edit screen's circle (menuReliveHall.cpp): centre 320, 280, radius 90, a direction 0 at the
+# top going clockwise; where the regular Pokemon stand for each number of them, and the empty
+# place a new one would go.
+RELIVE_CENTRE = (320, 280)
+RELIVE_DANCER_DIRS = [[], [0.0], [0.0, 3.1415927], [0.0, 2.0943952, 4.1887903],
+                      [5.497787, 0.7853982, 2.3561945, 3.9269907]]
+RELIVE_EMPTY_DIRS = [[0.0], [3.1415927], [1.5707964, 4.712389], [1.0471976, 3.1415927, 5.235988], []]
+RELIVE_PC_BUTTON = (198, 428)
+RELIVE_BACK_BUTTON = (539, 428)
 PC_CURSOR_XY = 0x804EB054     # f32 x, y of the storage cursor on screen (64 apart)
 PC_BOX_NOW = 0x804EB2E8       # u8: the box the storage screen shows (0 = BOX 1)
 PC_BOXES = 0xAD0              # in the save data: boxes of 0x170C (name 0x14, then 30 Pokemon)
 MAIL_SIGN = 151               # the new e-mail sign: holds you until A reads the mail
+RADAR_SIGN = 193              # the Miror Radar flashing: holds you until A says where Miror B. is
 SUB_ITEM_MENU = 50            # a list inside a key item (the COLOGNE CASE's scents)
 SCENTS = (513, 514, 515)      # JOY, EXCITE and VIVID SCENT
 SHADOW_MONITOR_MENU = 116     # the PDA's Shadow Monitor: your Shadow Pokemon, their hearts
@@ -104,7 +122,8 @@ TEXT_THINGS = [(r"code of some sort", "note with a code"), (r"is written|are wri
 RESULT_TEMPLATES = (0x4289,)  # the box after using a thing on a Pokemon (the port fills it in)
 PDA_HELP = {"Shadow Monitor": "Data on the Shadow Pokémon you have snagged.",
             "Strategy Memo": "Data on all the Pokémon you have met.",
-            "Mailbox": "Your e-mail."}
+            "Mailbox": "Your e-mail.",
+            "Spot Monitor": "Shows whether a wild Pokémon has come to your Poké Spots, and how many Poké Snacks are left there."}
 NOT_ON_SHADOW = ("CANDY", "PROTEIN", "IRON", "CARBOS", "CALCIUM", "HP UP", "ZINC", "PP UP", "PP MAX")
 BATTLE_WINDOWS = {55, 56, 57, 58, 66, 68}
 BATTLE_FLOOR_KIND = 2         # a battle's floor (floordata +0x01)
@@ -127,10 +146,23 @@ WORLD_MAP_TEXTS = (0x804E87D0, 0x804E87D4)   # 0x4C a row: story step, 18 descri
 FLAG_ETC = 0x804E893C         # -> 0x20-byte rows: +8 the story value a step needs
 STORY_FLAG = 0x3C4            # how far the story has gone
 PDA_MENU = 107                # the PDA: Strategy Memo, Mailbox, Cancel
+# Its entries (menuPda.cpp pdaitemtable): menu item -> name, shown only while selectable.
+PDA_ITEMS = {2: "Shadow Monitor", 3: "Strategy Memo", 4: "Mailbox", 5: "Spot Monitor", 6: "Cancel"}
+SPOT_MONITOR_MENU = 109       # the PDA's Spot Monitor (menuPdaSearcher.cpp, menu 0x6D)
+ESABA_DATA = (0x804E8988, 0x804E898C)   # -> count; -> per Poké Spot 0x1C: flags for how many
+                                         # snacks (+0), the Pokémon there (+0x0C)
+SPOT_NAME_MSGS = (0x3C17, 0x3C18, 0x3C19)   # Rock, Oasis, Cave
+UNDERTAKER_DATA = 0x804E87FC  # -> Miror B.'s wanderings (undertaker.cpp): at +0x18 the flag
+                              # holding the area he is in now (0: nowhere)
+MIROR_B_MSG = 16004           # "Oh! MIROR B. may have appeared!"
+MAIL_SORT = 0x804EA810        # -> u16 mail numbers in the order the Mailbox lists them
 SHOP_CHOICE_MENU = 89         # a Poké Mart's BUY, SELL, QUIT
 EEVEE_ITEM_MENU = 175         # the Gateon Port sailor's gift: one of Eevee's five evolution items
 SHOP_LIST_MENU_XD = 60        # its list of things to buy: data (port memory) at the window +0x68:
                               # +0x04 the item picked, +0x08 -> the stock (u16 items), +0x0C how many
+MOVE_LIMIT = 1000              # moves go past 354 in the port (ELECTRO BALL is 506)
+SNACK_QUANTITY_MENU = 185      # how many Poké Snacks to leave at a Poké Spot: data at the
+                               # window +0x68: +0x00 how many, +0x04 how many in the bag
 SHOP_QUANTITY_MENU_XD = 61    # how many: data at the window +0x68: +0x04 price each, +0x08 -> count
 SELL_QUANTITY_MENU = 49       # how many to sell: data at the window +0x68: +0x08 price each,
                               # +0x0C how many you have
@@ -180,6 +212,53 @@ SAVEDATA_NOW = 0x804EB6F8     # -> the save data in use
 HERO_OFFSET = 0x140           # the Hero in it: name (11 u16), +0x30 6 Pokemon, +0x8E4 money
 PARTY_OFFSET = 0x30
 SPARKLE_MODEL = 0x02F9        # "kirari": the sparkle on something to pick up
+CRATE_MODEL = 4516               # a wooden crate you push (S.S. Libra): listed with the things to check
+CHEST_MODEL = 760                # a big red treasure box the story opens with a key (Snagem Hideout)
+# Where a way in a maze of a place leads, said after its name:
+# by its name {room: {name without its number: note}}, or by where it is {room: [(x, z, note)]}.
+WAY_NOTES = {
+    166: {"way down to building first floor, north": "to the main hall",
+          "way down to building first floor, north-east": "to the ground floor's east side, the way on to Gonzap's office",
+          "way down to building first floor, north-west": "to the west room with the treasure box",
+          "way down to building first floor, east": "between Gonzap's office and the ground floor's east side",
+          "way up to building third floor, south": "to the middle of the third floor",
+          "way up to building third floor, south-west": "to the west side of the third floor"},
+    168: {"door to building first floor, north": "to the main hall",
+          "door to building first floor, middle": "to the west room with the treasure box"},
+    167: {"way down to building second floor, middle": "to the second floor's main hall",
+          "way down to building second floor, west": "to the west side of the second floor, by the cell"},
+}
+WAY_PLACES = {
+    165: [(-11.5, -104.9, "to the second floor's top landing"),
+          (95.7, -86.5, "between the east side and the second floor's top landing"),
+          (95.7, 79.9, "up to Gonzap's office"),
+          (-31.9, -130.6, "between the west room and the west side of the second floor"),
+          (-1.5, 24.0, "the main way in and out"),
+          (-79.8, 76.5, "between the west room and outside")],
+}
+
+
+def _way_note(room, label, pos):
+    reach = ", out of reach from here"
+    core = label[:-len(reach)] if label.endswith(reach) else label
+    note = WAY_NOTES.get(room, {}).get(core.rstrip("0123456789").rstrip())
+    if not note:
+        for x, z, words in WAY_PLACES.get(room, ()):
+            if math.hypot(pos[0] - x, pos[2] - z) < 10:
+                note = words
+                break
+    if not note:
+        return label
+    return core + ", " + note + (reach if label.endswith(reach) else "")
+
+
+# How to get to a treasure box that can't be walked to from where you are:
+# {room: (the first door to take, the whole way in words)}
+CHEST_WAYS = {
+    165: ("door to outside, west",
+          "go out by the door to outside, west, then come back in by the door to building "
+          "first floor, middle"),
+}
 COMMON_SCRIPT = 0x0596        # the scripts every area shares (floor_link, elevator, use_pcbox...)
 AREA_SCRIPT = 0x0100          # the area's own script
 DOOR_OPEN_FN = 5                # common script that opens a door as you walk up to it
@@ -239,8 +318,9 @@ def _game_methods(G):
     global _colo_room_name, _colo_object_name
     _colo_room_name = G["room_name"]
     _colo_object_name = Game.object_name
-    global _colo_things, _colo_describe_move, _colo_move_effect
+    global _colo_things, _colo_describe_move, _colo_move_effect, _colo_treasures
     _colo_things = Game.things
+    _colo_treasures = Game.treasures
     _colo_describe_move = Game.describe_move
     _colo_move_effect = Game.move_effect
 
@@ -351,7 +431,39 @@ def _game_methods(G):
             raw = self._raw(page, 1600)
         except Exception:
             raw = self._raw(page, 300)
-        return G["gtext"].decode(raw, stop_at_page=True, resolver=resolver)[0]
+        return self._pointer_names(G["gtext"].decode(raw, stop_at_page=True, resolver=resolver)[0])
+
+    def _pointer_names(self, text):
+        """Some battle lines ("X's STATIC paralyzed...") carry the Pokémon as a pointer to it
+        in the text, which reads as two odd characters (0x80xx xxxx): put its name there."""
+        if not any(0x8000 <= ord(c) < 0x8180 for c in text):
+            return text
+        out, last, i = [], None, 0
+        while i < len(text):
+            c = text[i]
+            if 0x8000 <= ord(c) < 0x8180 and i + 1 < len(text):
+                ptr = (ord(c) << 16) | ord(text[i + 1])
+                i += 2
+                if ptr == last:
+                    continue                     # (the same one twice over)
+                last = ptr
+                name = ""
+                try:
+                    for mon in self.battle_mons():
+                        if abs(mon["addr"] - ptr) <= 8:
+                            name = mon["nickname"] or mon["species"]
+                            if mon["side"] != 0 and not name.lower().startswith("the foe"):
+                                name = "the foe's " + name
+                            break
+                except Exception:
+                    pass
+                out.append(name or "the Pokémon")
+                continue
+            last = None
+            out.append(c)
+            i += 1
+        text = "".join(out)
+        return text[:1].upper() + text[1:]
 
     # ---- windows and menus
     def windows(self):
@@ -735,14 +847,47 @@ def _game_methods(G):
             return "not very effective" if target.get("shadow") else "super effective"
         return _colo_move_effect(self, move, target)
 
+    def _chooser_from_windows(self, mine):
+        """Whose choice boxes are up, from the boxes themselves (menuFight.cpp): the moves'
+        data (window +0x68) starts with a pointer to the Pokémon's nickname (its +0x4E);
+        FIGHT/ITEM/POKéMON's starts with that nickname itself. None if neither is up."""
+        for w in self.windows():
+            if w["state"] != 7 or w["closing"] or w["menu"] not in (MOVE_MENU, BATTLE_MENU):
+                continue
+            obj = self.m.lptr(w["addr"] + 0x68)
+            if not obj:
+                continue
+            try:
+                if w["menu"] == MOVE_MENU:
+                    ptr = struct.unpack(">I", self._raw(obj, 4))[0]
+                    for mon in mine:
+                        if ptr == mon["addr"] + 0x4E:
+                            return mon
+                else:
+                    name = _G["gtext"].utf16_name(self._raw(obj, 0x16))
+                    same = [mon for mon in mine if name and (mon["nickname"] or "").upper() == name.upper()]
+                    if len(same) == 1:
+                        return same[0]
+            except Exception:
+                continue
+        return None
+
     def choosing_mon(self):
-        """Yours whose turn it is to choose: the mod counts the choice boxes in a turn
-        (chooser_index, set as each one opens), as XD's battle data has no flag found yet."""
+        """Yours whose turn it is to choose: read from the choice boxes on screen; failing
+        that, the mod's count of the choice boxes in a turn (chooser_index)."""
         mine = [m for m in self.battle_mons() if m["side"] == 0]
+        found = self._chooser_from_windows(mine)
+        if found:
+            self._last_chooser = found["addr"]
+            return found
         alive = [m for m in mine if m["hp"]]
         pick = alive or mine
         if not pick:
             return None
+        last = getattr(self, "_last_chooser", None)
+        for mon in pick:
+            if mon["addr"] == last and self.active_window_id() == TARGET_MENU:
+                return mon            # (aiming the move just picked)
         return pick[min(getattr(self, "chooser_index", 0), len(pick) - 1)]
 
     def in_battle(self):
@@ -973,6 +1118,126 @@ def _game_methods(G):
         self._room_scan = (key, info)
         return info
 
+    def walk_in_things(self):
+        """Places that do something when you walk onto them (pushing a white block into the
+        lava on Citadark Isle): [("plate", label, (x, y, z), None)]."""
+        out = []
+        pts = self.interaction_points()
+        groups = getattr(self, "_ev_groups", {})
+        regs = None
+        active = self.active_walk_regions() if FALL_LINKS.get(self.room()) else set()
+        for (kind, region), (fn, _param) in pts.items():
+            if kind not in (1, 2):
+                continue
+            grp = groups.get((kind, region))
+            names = self.script_functions(grp) if grp is not None else []
+            index = fn & 0xFF
+            label = WALK_THINGS.get(names[index]) if 0 <= index < len(names) else None
+            if not label:
+                continue
+            if regs is None:
+                regs = self.regions()
+            tris = regs.get(("walk", region))
+            if not tris:
+                continue
+            xs = [v for verts, _ in tris for v in verts[0::3]]
+            zs = [v for verts, _ in tris for v in verts[2::3]]
+            ys = [v for verts, _ in tris for v in verts[1::3]]
+            x, z = sum(xs) / len(xs), sum(zs) / len(zs)
+            try:
+                y = self._floor_near(x, z, min(ys), 0.0)
+            except Exception:
+                y = min(ys)
+            if label == "hero_fall":
+                # Citadark Isle's sixth floor: a light blue panel you drop through, onto one
+                # of the fifth floor's walkway platforms (the one right below)
+                from . import cranes
+                below = min(cranes.PLATFORMS.values(), key=lambda p: math.hypot(p[1][0] - x, p[1][1] - z))
+                out.append(("plate", "light blue panel, drops you onto %s on the fifth floor"
+                            % below[0].split(",")[0], (x, y if y is not None else 0.0, z), None))
+                continue
+            # Where in the area it is (there are several): north-west...
+            grid = self.nav()[0]
+            if grid is not None:
+                x0, z0 = grid.x0 + 40, grid.z0 + 40
+                x1, z1 = grid.x0 + grid.w * 3.0 - 40, grid.z0 + grid.h * 3.0 - 40
+                fx, fz = (x - x0) / max(x1 - x0, 1), (z - z0) / max(z1 - z0, 1)
+                col = 0 if fx < 1 / 3 else (2 if fx > 2 / 3 else 1)
+                row = 0 if fz < 1 / 3 else (2 if fz > 2 / 3 else 1)
+                label = "%s, %s" % (label, G["_COMPASS"][row][col])
+            cools = FALL_LINKS.get(self.room(), {}).get(region)
+            if cools is not None:
+                if cools not in active:
+                    label += ", already pushed"
+                else:
+                    label += ", " + cools_what(self.room(), region)
+            out.append(("plate", label, (x, y, z), None))
+        return out
+
+    def block_first(self, pos):
+        """For something the lava cuts off: (x, z) of the push spot of the white block that
+        cools the way to it, if that block hasn't been pushed yet; else None."""
+        links = FALL_LINKS.get(self.room())
+        if not links or not pos:
+            return None
+        opens = [r for r in links if any(math.hypot(pos[0] - x, pos[2] - z) < 25
+                                         for x, z in FALL_OPENS_AT.get((self.room(), r), ()))]
+        if not opens:
+            return None
+        active = self.active_walk_regions()
+        regs = self.regions()
+        for r in opens:
+            if links[r] not in active:
+                continue                      # pushed already: the way is open
+            tris = regs.get(("walk", r))
+            if not tris:
+                continue
+            xs = [v for verts, _ in tris for v in verts[0::3]]
+            zs = [v for verts, _ in tris for v in verts[2::3]]
+            return sum(xs) / len(xs), sum(zs) / len(zs)
+        return None
+
+    def active_walk_regions(self):
+        """Walk-in region numbers in collision sections that are switched on now."""
+        ccd = self._collision_file()
+        count = min(self.m.u32(ccd + 4), 256) if ccd else 0
+        if not count:
+            return set()
+        off = self._section_flags(ccd, count)
+        sections = self.m.ptr(ccd)
+        out = set()
+        for s in range(count):
+            if off[s]:
+                continue
+            raw = self.m.read(sections + s * 0x40, 0x40)
+            walk_ptr = struct.unpack(">I", raw[0x2C:0x30])[0]
+            if not valid(walk_ptr):
+                continue
+            n = min(self.m.u32(walk_ptr + 4), 200)
+            tris = self.m.ptr(walk_ptr)
+            if not tris or not n:
+                continue
+            data = self.m.read(tris, n * 0x34)
+            for t in range(n):
+                out.add(struct.unpack(">H", data[t * 0x34 + 50:t * 0x34 + 52])[0])
+        return out
+
+    def keep_out_regions(self):
+        """Region numbers of walk-in areas that only push you back ("It's too hot to
+        approach!" by the lava on Citadark Isle): auto walk goes round them, as walls."""
+        out = set()
+        pts = self.interaction_points()
+        groups = getattr(self, "_ev_groups", {})
+        for (kind, region), (fn, _param) in pts.items():
+            grp = groups.get((kind, region))
+            if grp is None:
+                continue
+            names = self.script_functions(grp)
+            index = fn & 0xFF
+            if 0 <= index < len(names) and names[index] in KEEP_OUT_FNS:
+                out.add(region)
+        return out
+
     def script_functions(self, group):
         """The names of a script's functions ("use_pcbox"...), from its FTBL in memory:
         the shared script (0x0596) and the area's own (0x0100)."""
@@ -987,6 +1252,10 @@ def _game_methods(G):
         msg = struct.unpack(">I", self.m.read(base + number * 8 + 4, 4))[0]
         name = self.message(msg).replace("\u2031", "").strip(" :") if msg else ""
         return title_words(name) if name and any(c.isalpha() for c in name) else None
+
+    def talk_side(self, name):
+        """The side to talk to this person from, as (x, z), or None for any side."""
+        return TALK_SIDES.get((self.room(), (name or "").split(",")[0]))
 
     def person_name(self, row):
         """A person's name from the area's character list, or from what their talk script
@@ -1060,7 +1329,18 @@ def _game_methods(G):
 
     def thing_text_name(self, fn):
         """A thing's name from what it says when checked (its script's messages), or None."""
-        for value in self._room_scripts()["code"].get(fn, []):
+        values = [v for v in self._room_scripts()["code"].get(fn, []) if 0x100 <= v < 0x100000]
+        for value in values:
+            # A key's slot ("The ELEVATOR KEY is missing from its slot.") says so before "locked".
+            try:
+                text = self.message(value) or ""
+            except Exception:
+                text = ""
+            if "missing from its" in text:
+                name = G["thing_name_from_text"](text)
+                if name:
+                    return name
+        for value in values:
             if not 0x100 <= value < 0x100000:
                 continue
             try:
@@ -1103,7 +1383,7 @@ def _game_methods(G):
                     name = self.thing_text_name(index)
                     if names[index].startswith("key_"):
                         # A door that needs a key ("key_101_dr_fad"): what's on it, or locked.
-                        if name == "locked door":
+                        if name == "locked door" or (name or "").startswith("slot for"):
                             return name
                         return "door with a %s" % name if name else "locked door"
                     if name:
@@ -1159,7 +1439,19 @@ def _game_methods(G):
             text = self.message(self.m.u32(mbase + level * 0x4C + 4 + idx * 4))
             if text and text.upper().startswith(place.upper()):
                 text = text[len(place):].strip()
-        words = "%s. %s" % (place, text) if text else place
+            if text and re.match(r"^[A-Z][\w.' ]{1,20}: ", text):
+                # In a scene the map's text box holds someone's line: the place, then the line.
+                return "%s. %s." % (place, text.rstrip(". "))
+        if text and text.upper().startswith("POKé SPOT".upper()) and "SPOT" not in place.upper():
+            # ("ROCK Poké SPOT" with the line break after it: the name goes on to there)
+            place, text = place + " " + text[:9], text[9:].strip()
+        words = "%s. %s" % (place, text.rstrip(". ")) if text else place
+        try:
+            data = self.m.u32(UNDERTAKER_DATA)
+            if valid(data) and floor and self.flag(self.m.u32(data + 0x18)) == floor:
+                words += ". Miror B. is here"
+        except Exception:
+            pass
         return "%s, %d of %d" % (words, now + 1, shown) if shown > 1 else words
 
     def _save(self):
@@ -1196,14 +1488,17 @@ def _game_methods(G):
 
     def pda_label(self, position):
         """The PDA's menu; on opening, your trainer card first (shown beside it)."""
-        entries = self.pda_entries()
-        if len(entries) >= len(getattr(self, "_pda_known", [])):
-            self._pda_known = entries          # (drawn a moment after the menu opens)
-        names = ["%s. %s" % (n, PDA_HELP[n]) for n in getattr(self, "_pda_known", [])]
+        names = []
+        try:
+            for item, raw in self._menu_walk(PDA_MENU):
+                if item in PDA_ITEMS and raw[0] & 0x80:
+                    name = PDA_ITEMS[item]
+                    names.append("%s. %s" % (name, PDA_HELP[name]) if name in PDA_HELP else name)
+        except Exception:
+            names = []
         if not names:
-            names = ["Strategy Memo. %s" % PDA_HELP["Strategy Memo"],
-                     "Mailbox. %s" % PDA_HELP["Mailbox"]]
-        names.append("Cancel")
+            entries = self.pda_entries()
+            names = ["%s. %s" % (n, PDA_HELP[n]) for n in entries] + ["Cancel"]
         now = G["time"].monotonic()
         fresh = now - getattr(self, "_pda_at", -99) > 3
         self._pda_at = now
@@ -1217,6 +1512,66 @@ def _game_methods(G):
                          % (self.trainer_name(), tid, money, coupons, words))
         return words
 
+    def spot_monitor_words(self):
+        """What the Spot Monitor shows: for each Poké Spot found, whether a wild Pokémon has
+        come (the game doesn't show which) and how many Poké Snacks are left."""
+        count_at, data = self.m.u32(ESABA_DATA[0]), self.m.u32(ESABA_DATA[1])
+        if not valid(count_at) or not valid(data):
+            return None
+        count = min(self.m.u32(count_at), 3)
+        base = self.m.u32(WORLD_MAP_DATA[1])
+        out = []
+        for place in range(count):
+            if valid(base):
+                found = self.flag(self.m.u32(base + (0xF + place) * 0x24 + 4))
+                if not found:
+                    continue
+            flag_num, _, _, flag_id = struct.unpack(">4I", self.m.read(data + place * 0x1C, 16))
+            snacks, mon = self.flag(flag_num) or 0, self.flag(flag_id) or 0
+            name = (self.message(SPOT_NAME_MSGS[place]) or ("Poké Spot %d" % (place + 1))).strip()
+            if "SPOT" not in name.upper():
+                name += " Poké Spot"
+            left = "%d Poké Snack%s left" % (snacks, "" if snacks == 1 else "s")
+            if mon:
+                state = "a wild Pokémon is there, " + left
+            elif snacks:
+                state = "nothing there yet, " + left
+            else:
+                state = "no Poké Snacks, nothing will come"
+            out.append("%s: %s" % (title_words(name) if name.isupper() else name, state))
+        miror = self.miror_b_words()
+        if not out:
+            return "Spot Monitor. No Poké Spots found yet.%s" % (" " + miror if miror else "")
+        return "Spot Monitor. %s.%s B to go back." % (". ".join(out), " " + miror if miror else "")
+
+    def spot_monitor_label(self, position):
+        return self.spot_monitor_words()
+
+    def miror_b_place(self):
+        """Where Miror B. is waiting now (an area's name), or None."""
+        data = self.m.u32(UNDERTAKER_DATA)
+        if not valid(data):
+            return None
+        area = self.flag(self.m.u32(data + 0x18))
+        if not area:
+            return None
+        name = self.place_name(area).split(", ")[0] or "somewhere"
+        if area in (90, 91, 92) and "SPOT" not in name.upper():
+            name += " Poké Spot"
+        return name
+
+    def miror_b_words(self):
+        place = self.miror_b_place()
+        if not place:
+            return None
+        return ("Miror B. is at the %s." if "Spot" in place else "Miror B. is in %s.") % place
+
+    def page_after(self, msg_id):
+        """Words to say after a page of a message: where Miror B. turned up."""
+        if msg_id == MIROR_B_MSG:
+            return self.miror_b_words()
+        return None
+
     def mail_list_label(self, position):
         save = self._save()
         if not save:
@@ -1225,7 +1580,15 @@ def _game_methods(G):
         count = self.m.u16(box + 0x40)
         if not 0 <= position < count:
             return "Cancel" if position == count else None
-        mail = self.m.u16(box + position * 2)
+        # The Mailbox lists them sorted (newest first), from its own list while it is open.
+        order = []
+        sort = self.m.u32(MAIL_SORT)
+        if valid(sort):
+            order = list(struct.unpack(">%dH" % count, self.m.read(sort, count * 2)))
+        mine = [self.m.u16(box + i * 2) for i in range(count)]
+        if sorted(order) != sorted(mine):
+            order = mine[::-1]
+        mail = order[position]
         base = self.m.u32(MAIL_DATA[1])
         if not valid(base):
             return None
@@ -1330,17 +1693,17 @@ def _game_methods(G):
         row = self.m.u8(FORGET_ROW_XD)
         moves = mon["move_ids"]
         new_id = self.m.u16(FORGET_NEW_XD)
-        new = self.move_name(new_id) if 0 < new_id < 400 else getattr(self, "learning_move", "")
+        new = self.move_name(new_id) if 0 < new_id < MOVE_LIMIT else getattr(self, "learning_move", "")
         if 0 <= row < len(moves):
             move, pp = moves[row]
             words = self.describe_move(move, pp)
         elif row == len(moves) and new:
-            move = new_id if 0 < new_id < 400 else self.move_by_name(new)
+            move = new_id if 0 < new_id < MOVE_LIMIT else self.move_by_name(new)
             words = "%s, the new move" % new
             info = self.move_info(move) if move else None
             if info:
-                words = "%s, the new move: picking it keeps your old moves" % (
-                    self.describe_move(move, info["pp"]),)
+                words = ("The new move, %s. Pick it to not learn it and keep your old moves"
+                         % self.describe_move(move, info["pp"]))
         else:
             return None
         text = self.move_text(move)
@@ -1363,16 +1726,25 @@ def _game_methods(G):
         names = getattr(self, "_move_names", None)
         if names is None:
             names = self._move_names = {}
-            for mv in range(1, 400):
+            for mv in range(1, MOVE_LIMIT):
                 n = self.move_name(mv)
                 if n:
                     names.setdefault(n.upper(), mv)
         return names.get(name.upper(), 0)
 
     def menu_key_extra(self, window):
+        if window["menu"] in (BATTLE_MENU, MOVE_MENU):
+            # B goes back to the one before's choices in the same box: say them again.
+            mine = [m for m in self.battle_mons() if m["side"] == 0]
+            found = self._chooser_from_windows(mine)
+            return found["addr"] if found else None
         if window["menu"] == PC_STORAGE_MENU_XD:
             # The cursor slides from square to square: only once it has stopped.
             raw = self.m.read(PC_CURSOR_XY, 8) + bytes([self.m.u8(PC_BOX_NOW)])
+            if self.relive_edit_open():
+                raw += bytes([(self.relive_set_index() or 0) & 0xFF])
+            else:
+                self._relive_said_set = None
             if raw == getattr(self, "_pc_raw", None):
                 self._pc_still = raw
             self._pc_raw = raw
@@ -1611,6 +1983,13 @@ def _game_methods(G):
                 mon = parse_pokemon(boxes[at:at + POKEMON_SIZE])
                 if mon:
                     boxed[mon["pid"]] = (b, mon)
+        chamber = {}
+        try:
+            for i, st in enumerate(self.relive_sets()):
+                for mon in ([st["shadow"]] if st["shadow"] else []) + st["regular"]:
+                    chamber[mon["pid"]] = ("Purify Chamber SET %d" % (i + 1), mon)
+        except Exception:
+            pass
         rows = []
         raw_all = self.m.read(save + SHADOW_INFO_OFFSET, 0x48 * 128)
         for number in range(1, 128):
@@ -1620,6 +1999,8 @@ def _game_methods(G):
                 continue
             mon = party.get(pid)
             box = boxed.get(pid)
+            if box is None and pid in chamber:
+                box = chamber[pid]
             if mon is None and box is None:
                 continue             # not yours (it fled, or was never snagged)
             if not (mon if mon is not None else box[1]).get("shadow_id"):
@@ -1629,7 +2010,8 @@ def _game_methods(G):
             name = who["nickname"] or self.species_name(species) or who["species"]
             rows.append({"number": number, "name": name, "gauge": max(gauge, 0),
                          "full": self.shadow_full_gauge(number),
-                         "where": "Party" if mon is not None else "PC box %d" % (box[0] + 1)})
+                         "where": "Party" if mon is not None else (
+                             box[0] if isinstance(box[0], str) else "PC box %d" % (box[0] + 1))})
         column = getattr(self, "sort_column", 0)
         if column == 1:
             rows.sort(key=lambda r: (r["gauge"] / r["full"]) if r["full"] else r["gauge"])
@@ -1664,10 +2046,26 @@ def _game_methods(G):
     def hud_words(self, window):
         if window == MAIL_SIGN:
             return "New e-mail. Press A to read it; you can't move until you do."
+        if window == RADAR_SIGN:
+            return ("The Miror Radar is flashing. Press A to hear where Miror B. is; "
+                    "you can't move until you do.")
         return None
 
     def pc_menu_label(self, position):
         entries = ["Pokémon Storage", "Item Storage", "Exit"]
+        # Once the Purify Chamber is built the PC has a fourth row (a menu of its own, 123):
+        # take the rows as drawn.
+        for menu in (PC_MENU_XD, PC_MENU4_XD):
+            addr = self._active_window(menu)
+            if addr:
+                try:
+                    texts = [t[0] for t in self.window_texts(addr) if not t[0].rstrip().endswith("?")]
+                except Exception:
+                    texts = []
+                if len(texts) >= 3:
+                    names = {"POKéMON STORAGE": "Pokémon Storage", "POKÉMON STORAGE": "Pokémon Storage"}
+                    entries = [names.get(t.upper(), t.title().replace("Pokémon", "Pokémon")) for t in texts]
+                break
         if not 0 <= position < len(entries):
             return None
         words = "%s, %d of %d" % (entries[position], position + 1, len(entries))
@@ -1676,9 +2074,169 @@ def _game_methods(G):
         self._pc_menu_at = G["time"].monotonic()
         return words
 
+    # ---- the Purify Chamber
+
+    def relive_sets(self):
+        """The nine SETS: [{"shadow": Pokemon or None, "regular": [Pokemon...]}]."""
+        save = self.m.u32(SAVEDATA_NOW)
+        if not valid(save):
+            return []
+        data = self.m.read(save + RELIVE_OFFSET, RELIVE_SET * 9)
+        out = []
+        for i in range(9):
+            raw = data[i * RELIVE_SET:(i + 1) * RELIVE_SET]
+            regular = []
+            for k in range(4):
+                mon = parse_pokemon(raw[k * POKEMON_SIZE:(k + 1) * POKEMON_SIZE])
+                if not mon:
+                    break
+                regular.append(mon)
+            out.append({"shadow": parse_pokemon(raw[4 * POKEMON_SIZE:5 * POKEMON_SIZE]),
+                        "regular": regular})
+        return out
+
+    def relive_mon_words(self, mon):
+        species = self.species_name(mon["species_id"]) or mon["species"]
+        name = mon["nickname"] or species
+        words = name if name.upper() == species.upper() else "%s the %s" % (name, species)
+        words += ", level %d" % mon["level"]
+        types = self.species_types(mon["species_id"])
+        if types:
+            words += ", " + " and ".join(types) + " type"
+        heart = self.relive_heart_words(mon)
+        if heart:
+            words += ", " + heart
+        return words
+
+    def relive_heart_words(self, mon):
+        number = mon.get("shadow_id")
+        save = self.m.u32(SAVEDATA_NOW)
+        if not number or not valid(save):
+            return ""
+        try:
+            raw = self.m.read(save + SHADOW_INFO_OFFSET + number * 0x48, 0x28)
+        except Exception:
+            return ""
+        if not raw[0] & 0x40 or struct.unpack(">I", raw[0x1C:0x20])[0] != mon["pid"]:
+            return ""                   # (purified: 0x80 instead of 0x40)
+        gauge = max(struct.unpack(">i", raw[0x24:0x28])[0], 0)
+        full = self.shadow_full_gauge(number)
+        if gauge <= 0:
+            return "Shadow Pokémon, heart open, ready for its purification ceremony"
+        if full:
+            return "Shadow Pokémon, heart gauge %d of 5 bars left" % -(-gauge * 5 // full)
+        return "Shadow Pokémon"
+
+    def relive_set_words(self, index, sets=None):
+        sets = sets if sets is not None else self.relive_sets()
+        if not 0 <= index < len(sets):
+            return ""
+        st = sets[index]
+        words = ["SET %d of 9" % (index + 1)]
+        if not st["shadow"] and not st["regular"]:
+            return words[0] + ", empty"
+        words.append("Shadow Pokémon in the middle: %s" % (
+            self.relive_mon_words(st["shadow"]) if st["shadow"] else "none"))
+        if st["regular"]:
+            words.append("Round it: " + "; ".join(self.relive_mon_words(m) for m in st["regular"]))
+        else:
+            words.append("no regular Pokémon round it, so it isn't purifying")
+        return ". ".join(words)
+
+    def relive_set_index(self):
+        """The SET chosen: the hologram's (stageNo, the SET it shows, then stageCur, the one
+        picked with L and R, then a pointer to the shown one) or the edit screen's (stageIndex,
+        then a pointer to it). None when neither is up."""
+        obj = self.m.u32(HOLOGRAM_PTR)
+        save = self.m.u32(SAVEDATA_NOW)
+        if not valid(obj) or not valid(save):
+            return None
+        hall = save + RELIVE_OFFSET
+        try:
+            shown, cur, ptr = struct.unpack(">iII", self.m.read(obj + 0x338, 12))
+        except Exception:
+            return None
+        if self.relive_hologram_open():
+            if 0 <= shown < 9 and 0 <= cur < 9 and ptr == hall + shown * RELIVE_SET:
+                return cur
+            return None
+        if 0 <= shown < 9 and cur == hall + shown * RELIVE_SET:
+            return shown
+        return None
+
+    def relive_hologram_open(self):
+        """The hologram is up: its own window 0xD0 (menuHologram.cpp's localWindowTable)."""
+        try:
+            return any(w["menu"] == 0xD0 for w in self.windows())
+        except Exception:
+            return False
+
+    def relive_edit_open(self):
+        """The edit screen is up: its own windows (menuReliveHall.cpp's localWindowTable: 0x67,
+        0x71, 0x72, 0x88, 0x76, 0xCF, 0xE3) are open; the PC's screen from it has none of them."""
+        try:
+            return any(w["menu"] == 0xCF for w in self.windows())
+        except Exception:
+            return False
+
+    def relive_edit_label(self, x, y):
+        words = self._relive_edit_label(x, y)
+        if not words:
+            return words
+        index = self.relive_set_index()
+        if index is not None and index != getattr(self, "_relive_said_set", None):
+            # The SET is said as the edit screen opens and as L and R change it.
+            self._relive_said_set = index
+            words = "Editing %s. %s" % (self.relive_set_words(index), words)
+        return words
+
+    def _relive_edit_label(self, x, y):
+        """The edit screen's cursor (it shares the PC's cursor): the buttons at the bottom, the
+        Shadow Pokemon's place in the middle and the places round it. None when the PC's own
+        screen is up (from PC/PARTY Pokemon)."""
+        x += 28                         # (the cursor's picture sits 28 left of the place it marks)
+        def near(p, d=8):
+            return abs(x - p[0]) <= d and abs(y - p[1]) <= d
+        cx, cy = RELIVE_CENTRE
+        if not self.relive_edit_open():
+            return None                 # the PC's own screen (from PC/PARTY Pokemon)
+        if near(RELIVE_PC_BUTTON):
+            return "PC/PARTY Pokémon: A to pick a Pokémon from your PC or party to place on this SET"
+        if near(RELIVE_BACK_BUTTON):
+            return "BACK: back to the hologram" if self.room() == RELIVE_ROOM else "BACK: back to the PC"
+        index = self.relive_set_index()
+        if index is None:
+            index = getattr(self, "_relive_last_set", 0)
+        sets = self.relive_sets()
+        st = sets[index] if 0 <= index < len(sets) else {"shadow": None, "regular": []}
+        if near(RELIVE_CENTRE):
+            if st["shadow"]:
+                return "Middle, the Shadow Pokémon: %s" % self.relive_mon_words(st["shadow"])
+            return "Middle, the place for a Shadow Pokémon, empty"
+        if not 75 <= math.hypot(x - cx, y - cy) <= 105:
+            return ""                   # (moving between places)
+        angle = math.atan2(x - cx, cy - y) % (2 * math.pi)
+        def close(a):
+            d = abs(angle - a) % (2 * math.pi)
+            return min(d, 2 * math.pi - d) < 0.2
+        n = len(st["regular"])
+        where = ["top", "top right", "right", "bottom right", "bottom", "bottom left", "left",
+                 "top left"][int(round(angle / (math.pi / 4))) % 8]
+        for i, a in enumerate(RELIVE_DANCER_DIRS[n] if n < len(RELIVE_DANCER_DIRS) else []):
+            if close(a):
+                return "%s, regular Pokémon %d of %d: %s" % (where.capitalize(), i + 1, n,
+                                                             self.relive_mon_words(st["regular"][i]))
+        return "%s, an empty place for a regular Pokémon" % where.capitalize()
+
     def pc_storage_label(self, position):
         """Pokemon Storage: where the cursor is (a box slot, the box name, the buttons)."""
         x, y = struct.unpack(">ff", self.m.read(PC_CURSOR_XY, 8))
+        if self.room() == RELIVE_ROOM or self.relive_edit_open():   # (also from the PC)
+            if self.relive_hologram_open() and not self.relive_edit_open():
+                return ""               # (the hologram: watch_purify says its SETS)
+            words = self.relive_edit_label(x, y)
+            if words is not None:
+                return words
         save = self.m.u32(SAVEDATA_NOW)
         if not valid(save):
             return None
@@ -1696,6 +2254,34 @@ def _game_methods(G):
         def count():
             return sum(1 for i in range(30)
                        if parse_pokemon(self.m.read(base + 0x14 + i * POKEMON_SIZE, POKEMON_SIZE)))
+        # Your party beside the box (Z, or Party Pokémon): two places on the left, four on the right.
+        party_slots = [(305, 156), (305, 240), (389, 113), (389, 197), (389, 281), (389, 365)]
+        for i, (px, py) in enumerate(party_slots):
+            if abs(x - px) <= 2 and abs(y - py) <= 2:
+                mons = self.party()
+                if i < len(mons):
+                    mon = mons[i]
+                    species = self.species_name(mon["species_id"]) or mon["species"]
+                    words = "%s, level %d" % (mon["nickname"] or species, mon["level"])
+                    if mon["nickname"] and mon["nickname"].upper() != species.upper():
+                        words += ", %s" % species
+                    if mon.get("shadow_id"):
+                        heart = self.relive_heart_words(mon)
+                        if heart:
+                            words += ", " + heart
+                    if mon.get("item"):
+                        words += ", holding %s" % mon["item"]
+                else:
+                    words = "Empty"
+                words += ", party %d of 6" % (i + 1)
+                if now - getattr(self, "_pc_party_at", -99) > 3:
+                    words = "Your party. " + words
+                self._pc_party_at = now
+                self._pc_at = now
+                return words
+        if abs(x - 326) <= 3 and abs(y - 429) <= 3:
+            self._pc_at = now
+            return "Cancel: put your party away"
         if y < 85:
             self._pc_at = now
             return "%s, %d of 8, %d Pokémon. The box's name: left and right change the box." % (
@@ -1760,7 +2346,8 @@ def _game_methods(G):
             ptr, count = self.m.u32(addr + 0x6C), self.m.u32(addr + 0x70)
             if not 0 < count <= 8:
                 return []
-            ids = struct.unpack(">%dI" % count, self.m.read(ptr, 4 * count))
+            # (the port's own menus, such as the Purify Chamber's, keep the list in its memory)
+            ids = struct.unpack(">%dI" % count, self._raw(ptr, 4 * count))
         except Exception:
             return []
         words = [self.message(i) if 0 < i < 0x100000 else "" for i in ids]
@@ -1773,6 +2360,16 @@ def _game_methods(G):
             upper = [e.upper() for e in entries]
             if upper == ["NAME", "CANCEL"]:
                 words = {0: "Name: give this box a new name", 1: "Cancel"}[position]
+            elif upper == ["YES", "NO"] and (self.room() == RELIVE_ROOM or self.relive_edit_open()):
+                if self.relive_edit_open():
+                    words = {0: "Continue editing SETS? Yes, stay here",
+                             1: "No, stop editing"}[position]
+                else:
+                    words = {0: "Continue viewing holograms? Yes, stay",
+                             1: "No, leave the Purify Chamber"}[position]
+            elif upper == ["EDIT", "SWITCH", "CANCEL"]:
+                words = {0: "Edit: put Pokémon on this SET or move them",
+                         1: "Switch: show this SET's hologram", 2: "Cancel"}[position]
             elif upper == ["YES", "NO"] and self.room() in PC_ROOMS_XD:
                 words = {0: "Yes, continue box operations", 1: "No, leave the box"}[position]
             return "%s, %d of %d" % (words, position + 1, len(entries))
@@ -1823,6 +2420,25 @@ def _game_methods(G):
         if not 0 < count < 1000 or not 0 <= unit < 1000000:
             return None
         return count, count * unit
+
+    def snack_quantity(self):
+        """(how many to leave, how many in the bag) while choosing how many Poké Snacks to
+        leave at a Poké Spot, or None."""
+        w = self._active_window(SNACK_QUANTITY_MENU)
+        obj = self.m.lptr(w + 0x68) if w else 0
+        if not obj:
+            return None
+        count, have = struct.unpack(">II", self._raw(obj, 8))
+        if not 0 <= count <= have < 1000:
+            return None
+        return count, have
+
+    def snack_quantity_label(self, position):
+        q = self.snack_quantity()
+        if not q:
+            return "Poké Snacks to leave"
+        return ("Leave how many Poké Snacks? %d. You have %d in your bag. Up and down change "
+                "the number, A to leave them, B not to." % q)
 
     def shop_quantity_label(self, position):
         """Which digit the stick changes (the number and the cost are said by watch_quantity)."""
@@ -1977,10 +2593,11 @@ def _game_methods(G):
         room = self.room()
         out = []
         for x, y, z, pid, model in self._people_list():
-            if model == SPARKLE_MODEL:
+            if model in (SPARKLE_MODEL, CRATE_MODEL, CHEST_MODEL, ROBO_KYOGRE_MODEL, PLATFORM_MODEL):
                 continue
             looks = G["LOOKS"].get(model) or G["MODELS"].get(model)
-            name = G["learned_name"](room, pid, model)
+            name = MODEL_NAMES.get(model) or MODEL_NAMES.get((room, model)) \
+                or G["learned_name"](room, pid, model)
             if not name:
                 row = getattr(self, "_people_by_pid", {}).get(pid)
                 try:
@@ -1989,6 +2606,8 @@ def _game_methods(G):
                     name = None
                 if name and looks and looks in G["SPECIES"].values() and looks.lower() not in name.lower():
                     name = "%s, %s" % (name, looks)          # a Pokémon with a name ("Mimi, Minun")
+                elif name in GENERIC_TALK_NAMES and looks and len(looks) > len(name):
+                    name = looks       # "man" from a talk script: how they look says more
             out.append((x, y, z, name or looks, pid, model))
         return out
 
@@ -2046,13 +2665,102 @@ def _game_methods(G):
             except OSError:
                 pass
 
+    def treasures(self):
+        """Items and boxes, less those the game isn't showing yet (BATTLE CD 44 on Phenac
+        Stadium's field waits for the end of the story; the ELEVATOR KEY for SNATTLE to drop
+        it): each has a row with the people (number 0x7FFF0000 and up) whose +0x0D is 0 then."""
+        out = _colo_treasures(self)
+        try:
+            hidden = []
+            for e in self._people_rows():
+                e = bytes(e)
+                pid = struct.unpack(">I", e[0x18:0x1C])[0]
+                if not e[0] or pid < 0x7FFF0000 or e[0x0D]:
+                    continue
+                place = self._model_place(struct.unpack(">I", e[8:12])[0])
+                if place:
+                    hidden.append(place)
+            if hidden:
+                out = [t for t in out
+                       if not any(abs(t[0] - h[0]) < 1 and abs(t[2] - h[2]) < 1 for h in hidden)]
+        except Exception:
+            pass
+        return out
+
     def things(self):
         self.forget_locks_on_new_keys()
         out = _colo_things(self)
+        if WAY_NOTES.get(self.room()) or WAY_PLACES.get(self.room()):
+            here = self.room()
+            out = [(k, _way_note(here, lab, pos), pos, sp) if k == "door" else (k, lab, pos, sp)
+                   for k, lab, pos, sp in out]
+        try:
+            out += self.walk_in_things()
+        except Exception:
+            pass
+        if self.room() == 83:
+            # the fifth floor's crane stops, named by where they take you; things on other
+            # walkway platforms are reached by crane (auto walk rides them)
+            from . import cranes
+            reach = ", out of reach from here"
+            named = []
+            for k, lab, pos, sp in out:
+                if lab.startswith("crane move ") and lab[11:13] in cranes.STOPS:
+                    lab = cranes.stop_label(lab[11:13]) + lab[13:]
+                if lab.endswith(reach):
+                    lab = lab[:-len(reach)] + ", by crane"
+                named.append((k, lab, pos, sp))
+            out = named
+        try:
+            from . import platforms
+            area = platforms.AREAS.get(self.room())
+        except Exception:
+            area = None
+        if area:
+            # (somewhere the moving platforms take you: auto walk rides them there)
+            reach = ", out of reach from here"
+            out = [(k, lab[:-len(reach)] + ", by moving platform", pos, sp)
+                   if lab.endswith(reach) and area["part"](pos[0], pos[1], pos[2]) else (k, lab, pos, sp)
+                   for k, lab, pos, sp in out]
         for x, y, z, name in self.sparkles():
             out.append(("treasure", name, (x, y, z),
                         [(x + dx * 14, z + dz * 14, x, z) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]))
+        try:
+            crates = [(x, y, z) for x, y, z, pid, model in self._people_list() if model == CRATE_MODEL]
+        except Exception:
+            crates = []
+        for x, y, z in crates:
+            # (walk into it from one side and it slides a step the other way)
+            out.append(("object", "crate you can push", (x, y, z),
+                        [(x + dx * 14, z + dz * 14, x, z) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]))
+        try:
+            chests = [(x, y, z) for x, y, z, pid, model in self._people_list() if model == CHEST_MODEL]
+        except Exception:
+            chests = []
+        for x, y, z in chests:
+            # A treasure box in the people table: a thing to check, said to be out of reach
+            # (and how to get there) when it is in a part of the floor you can't walk to.
+            spots = [(x + dx * 12, z + dz * 12, x, z) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            label = "treasure box"
+            try:
+                hero = self.hero()
+                walk = self.walk_map((hero[0], hero[2]), hero[1]) if hero else None
+                near = [(dx, dz) for dx in (0, -3, 3) for dz in (0, -3, 3)]
+                if walk and not any(self.can_walk(walk, (sx + dx, sz + dz))
+                                    for sx, sz, _, _ in spots for dx, dz in near):
+                    label += ", out of reach from here"
+            except Exception:
+                pass
+            out.append(("object", label, (x, y, z), spots))
         return out
+
+    def way_round(self, label):
+        """(first door, the way in words) to a thing out of reach from here, or None."""
+        if (label or "").startswith("treasure box"):
+            return CHEST_WAYS.get(self.room())
+        if (label or "").startswith("item box"):
+            return ITEM_WAYS.get(self.room())
+        return None
 
     def people_models(self):
         return [(model, x, y, z) for x, y, z, pid, model in self._people_list()]
@@ -2136,6 +2844,7 @@ XD_AREAS = {
 }
 # Words in the room files' names (M5_labo_2F: the lab's second floor).
 XD_ROOM_WORDS = {
+    "D5_top": "roof", "D5_hat": "office at the top",
     "labo": "lab", "S3_labo": "manor", "apart": "apartment", "garage": "garage", "cloud": "cloud",
     "crater": "crater", "magma": "magma", "valley": "valley", "ship": "ship",
     "bridge": "bridge", "cabine": "cabin", "deck": "deck", "bingo": "Battle Bingo",
@@ -2237,6 +2946,9 @@ SCRIPT_THINGS = {
     "use_pcbox": "PC", "watch_common_tv": "TV", "watch_tv": "TV", "with_watch_tv": "TV",
     "watch_common_news": "TV news", "watch_tv_news": "TV news", "cologn_use": "cologne machine",
     "flagshop": "shop counter", "tresure_move": "treasure box",
+    "esa_set": "Poké Spot, the place to leave Poké Snacks",
+    "ev_factory_stop_1": "control panel, where the System Lever goes",
+    "floor_link_m6_out": "Robo Kyogre, to ride back to Gateon Port",
 }
 SCRIPT_WORDS = {"klein": "Professor Krane's", "kakureon": "Kecleon", "door": "door",
                 "tv": "TV", "pc": "PC", "box": "box", "lilya": "Lily's", "mana": "Jovi's",
@@ -2249,6 +2961,8 @@ def script_thing_name(fname, tips=False):
     thing says what it is when checked) and for talking."""
     if fname in SCRIPT_THINGS:
         name = SCRIPT_THINGS[fname]
+        if name == "bed":
+            return "bed, rest in it to heal your Pokémon"     # "It's a bed. Want to rest?"
         return "TV with Pokémon tips" if tips and name == "TV" else name
     words = fname.split("_")
     if not words or words[0] in ("check",) and len(words) == 1 or words[0] == "talk":
@@ -2259,7 +2973,13 @@ def script_thing_name(fname, tips=False):
         words = words[:-1]
     if len(words) > 1 and words[-1] in ("l", "r", "a", "b", "c", "1", "2", "3"):
         words = words[:-1]         # which of a pair ("tv_r", "tv_l"): both are just a TV
-    out = [SCRIPT_WORDS.get(w, w) for w in words if w]
+    if "esa" in words:            # "esa" is bait: the Poké Spot's place for Poké Snacks
+        return "Poké Spot, the place to leave Poké Snacks"
+    out = [SCRIPT_WORDS.get(w, w) for w in words if w and w != "ev"]   # (ev_: an event's)
+    if "bed" in out and out[-1] in ("recovery", "kaifuku", "heal"):
+        out = out[:-1]               # ("bed_recovery": the S.S. Libra's bed you rest in)
+    if out and out[-1] == "bed":
+        out[-1] = "bed, rest in it to heal your Pokémon"     # "It's a bed. Want to rest?"
     return " ".join(out) if out else None
 
 
@@ -2270,6 +2990,48 @@ TALK_WORDS = {"jiji": "old man", "baba": "old woman", "oba": "woman", "obasan": 
               "boy": "boy", "girl": "girl", "man": "man", "woman": "woman", "dr": "doctor",
               "guard": "guard", "staff": "staff member", "clerk": "clerk", "nurse": "nurse",
               "info": "receptionist"}
+
+
+# Item boxes in a part of an area you only reach through the next area: (the first door
+# to go through, the way in words).
+ITEM_WAYS = {80: ("door to fortress third floor 2",
+                  "it's in the east part of this cave, which you get to through the next area. "
+                  "Go through a door to fortress third floor 2, come back into this cave through "
+                  "the door at its north-east corner, and follow that path south to the item box")}
+
+# Walk-in areas that do something when you step on them: listed with the things to check.
+WALK_THINGS = {"fall_box": "white block to push into the lava", "hero_fall": "hero_fall"}
+
+# Citadark Isle's lava room (2F): which hot lava edge (walk-in region) each white block
+# (its push spot's region) cools when it falls in, and what that opens.
+FALL_LINKS = {77: {0: 6, 1: 7, 3: 8}}
+FALL_OPENS_AT = {(77, 0): [(-15.0, -110.0)], (77, 1): [(115.0, -143.0), (150.0, -114.0)]}
+FALL_OPENS = {(77, 0): "it opens the way to the item box in the lava, north-west",
+              (77, 1): "it opens the way to the item box in the lava, north-east, and to the "
+                       "door to fortress second floor 2",
+              (77, 3): "it cools the lava flowing through the middle of the area"}
+
+
+def cools_what(room, region):
+    return FALL_OPENS.get((room, region), "it cools the lava into a path")
+
+# Walk-in areas that just turn you back (lava you can't go near): treated as walls.
+KEEP_OUT_FNS = {"hot_not_approach", "hero_fall"}   # (and the sixth floor's drop panels)
+
+# The Robo Kyogre itself (it was listed among the people as "Kyogre"): the spot to
+# board it is listed as a thing instead.
+ROBO_KYOGRE_MODEL = 8526
+# The moving platforms on Citadark Isle's fourth floor: not listed (auto walk rides them).
+PLATFORM_MODEL = 7992
+
+# People the area's character list names wrongly: Makan, back at his counter in the junk
+# shop, has the slot Perr had there before (so he was called Perr, and Perr had no name).
+MODEL_NAMES = {8535: "Makan", (151, 6022): "Perr", 7992: "moving platform"}
+# People who only talk to you from one side of their counter: (area, name) -> the way
+# out from them to stand at, as (x, z). Makan sends you round to the shop side.
+TALK_SIDES = {(151, "Makan"): (-0.7, 0.7)}
+
+GENERIC_TALK_NAMES = {"man", "woman", "boy", "girl", "old man", "old woman", "child"}
 
 
 def talk_script_name(fname):
@@ -2304,6 +3066,7 @@ SPECIAL_MENUS = {
     SHADOW_MONITOR_MENU: "shadow_monitor_label",
     PC_STORAGE_MENU_XD: "pc_storage_label",
     PC_MENU_XD: "pc_menu_label",
+    PC_MENU4_XD: "pc_menu_label",
     ITEM_ACTION_MENU_XD: "text_list_label",
     PARTY_MENU: "party_slot_label",
     SUMMARY_MENU: "summary_label",
@@ -2312,6 +3075,7 @@ SPECIAL_MENUS = {
     PAUSE_MENU: "pause_label",
     PAUSE_MENU_PDA: "pause_label",
     PDA_MENU: "pda_label",
+    SPOT_MONITOR_MENU: "spot_monitor_label",
     MAIL_LIST_MENU_XD: "mail_list_label",
     MEMO_LIST_MENU_XD: "memo_list_label",
     MEMO_DETAIL_MENU_XD: "memo_detail_label",
@@ -2322,10 +3086,14 @@ SPECIAL_MENUS = {
     EEVEE_ITEM_MENU: "eevee_item_label",
     SHOP_LIST_MENU_XD: "shop_slot_label",
     SHOP_QUANTITY_MENU_XD: "shop_quantity_label",
+    SNACK_QUANTITY_MENU: "snack_quantity_label",
     SELL_QUANTITY_MENU: "sell_quantity_label",
 }
 
 PICTURE_MENUS = {
+    # The photo of BONSLY the old man's granddaughter shows you (ONBS, top floor).
+    217: ["Photo of Bonsly: a small brown Pokémon shaped like a little tree in a pot, with "
+          "three round green balls of leaves on top and big round eyes. Press B to put it away."],
     # The main menu after the title screen.
     278: ["New Game. Start the Story Mode from the beginning.",
           "Continue. Carry on the story from the last time you saved.",
@@ -2362,6 +3130,8 @@ def apply_game(G):
     G["INTERACTION_TABLE"] = EVENT_TABLE
     G["TREASURE_TABLE"] = TREASURE_TABLE
     G["DOOR_FNS"] = DOOR_FNS
+    G["DOOR_NOTES"].clear()
+    G["PORT_QUIT_AT"] = 0x5B5310   # xd.exe .bss: the Quit pop-up's statics (host/quitmenu.c)        # (Colosseum's: its Shadow Pokémon Lab's room numbers, not XD's)
     G["BATTLE_SPOT_FN"] = -1
     G["BATTLE_SPOTS"].clear()
     G["WORLD_MAP_ROOM"] = 910
@@ -2385,6 +3155,9 @@ def apply_main(M):
         if name in M:
             M[name] = set()
     M["TITLE_WINDOW"] = 17          # "PRESS START" (it stays open under the menus after)
+    M["SAVED_MSGS"] = {145}         # "Your progress has been saved!"
+    M["NOT_SCENE_MSGS"] = {16003, MIROR_B_MSG}   # the Spot Monitor responding; Miror B.
+    M["LEVEL_UP_MENU"] = 20         # the stat box after "grew to" / "was elevated to"
     M["NAME_SCREEN_ROOMS"] = {912, 900}
     M["PICKER_ROOMS"] = {912}
     M["YES_NO_MENUS"] = {53}
@@ -2402,7 +3175,7 @@ def apply_main(M):
                                 "Pokémon": "Pokémon, to switch", "ITEM": "Items"})
     M["MENU_KEYS"] = WIN_SYS + 0x14
     M["HUD_WINDOWS"].clear()
-    M["HUD_WINDOWS"].update({MAIL_SIGN})
+    M["HUD_WINDOWS"].update({MAIL_SIGN, RADAR_SIGN})
     M["PAUSE_MENU"] = PAUSE_MENU
     M["DOOR_REACH"] = 28        # walk right through the doorway: XD's trigger is in its face
     M["DIALOGUE_WINDOW"] = DIALOGUE_MENU      # a scene starts when this opens by itself

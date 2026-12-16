@@ -4,12 +4,12 @@ PC ports from the Colosseum Launcher, is running. It picks the game by itself.
 
 Each time a game starts, the mod is run fresh for it, and it stops when the game closes.
 When the mod's files are updated while you play, it restarts by itself to pick the update
-up. Each time Colosseum starts, it first looks for an update on GitHub
+up. Each time a game starts, it first looks for an update on GitHub
 (coloaccess/updater.py).
 
 XD runs the same code set up for XD (XD PC Access): its data, settings, log and what it
-learns are in the "XD PC Access" folder next to this one, or in an "xd" folder inside this
-one. Without either, XD is left alone.
+learns are in the "xd" folder inside this one, which comes with the download (or in an
+"XD PC Access" folder next to this one, if there is one). Without either, XD is left alone.
 
 This helper is started by "Colosseum PC Access (auto start).vbs" in the Windows Startup
 folder (the installer puts it there); to stop it starting with Windows, delete that file.
@@ -92,12 +92,11 @@ while True:
         found = game_running()
         if found:
             game, folder, env = found
-            if game == "colosseum":
-                try:
-                    from coloaccess import updater
-                    updater.check(say=logging.info)
-                except Exception:
-                    logging.exception("update check")
+            try:
+                from coloaccess import updater
+                updater.check(say=logging.info)
+            except Exception:
+                logging.exception("update check")
             logging.info("running the mod for %s", game)
             # The mod, fresh, for as long as the game runs (it returns when the game closes,
             # or straight away if a copy started by hand is already running).

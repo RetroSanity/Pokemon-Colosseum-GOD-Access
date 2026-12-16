@@ -36,6 +36,7 @@ LOG_FILE = profile.user(profile.LOG_NAME)
 user32 = ctypes.WinDLL("user32")
 
 TICK = 0.05
+SNEAK_UP_ON = {"bonsly"}         # auto walk creeps up on these (walking, not running)
 
 HELP = ("Keys, while the game is the active window. "
         "R: repeat the last thing said. "
@@ -120,7 +121,7 @@ NOT_SCENES = {None, 0xFFFF, 900, 911, 912, 919, 924, 929, 0x39A, 0x384, 0x39C, 0
 
 # The groups of the controller's list, and which kinds of target go in each.
 GROUPS = [("People", ("someone",)), ("Items", ("treasure",)),
-          ("Things to check", ("object",)), ("Doors and exits", ("door", "exit")),
+          ("Things to check", ("object", "plate")), ("Doors and exits", ("door", "exit")),
           ("Battle spots", ("spot",))]
 
 
@@ -135,6 +136,8 @@ NAME_SCREEN_ROOMS = {929}   # a new game's naming screen (and the port's hero an
 PICKER_ROOMS = {929}        # where the port's "Who will you play as?" is looked for
 NAME_HELP = "D-pad to choose, A to type, X for %s letters, B to delete, Start when done."
 LEVEL_UP_MENU = 81          # the box of stats after "grew to level"
+SAVED_MSGS = set()          # "Your progress has been saved!": no warning to save again after it
+NOT_SCENE_MSGS = set()      # messages that pop up by themselves but are not a story scene
 BAG_MENU = 89               # the bag (see game.bag)
 TARGET_MENU = 255           # who a move is aimed at (XD: 92)
 HUD_WINDOWS = set()         # signs that hold you until A (XD: 151, new e-mail): said when they come up
@@ -338,6 +341,16 @@ class App:
         """Queue something to say this tick. interrupt=False waits for what
         is being said to finish; None decides by timing (see flush)."""
         if text:
+            if text.startswith("Player ") and text[7:].startswith(("defeated ", "lost ", "was ", "won ")):
+                # The PC port's battle-end line says "Player defeated WILLIE!": the hero's own name.
+                try:
+                    me = self.game.trainer_name()
+                except Exception:
+                    me = ""
+                if me:
+                    text = me + text[6:]
+            if "team's team" in text:
+                text = text.replace("team's team", "team")   # "Your team's team had SPIKES..."
             if capitalise:
                 text = text[0].upper() + text[1:]
             self._queue.append((text, interrupt))
@@ -358,7 +371,19 @@ class App:
         entry's name.
         """
         now = time.monotonic()
+        battling = None
         for text, forced in self._queue:
+            if forced is None:
+                # In a battle every line is read to the end: the next one waits its turn
+                # instead of cutting it off (the battle doesn't wait for you, the speech does).
+                if battling is None:
+                    try:
+                        battling = bool(self.game.in_battle())
+                    except Exception:
+                        battling = False
+                if battling:
+                    forced = False
+                    self._battle_line_at = now
             if forced == "user":
                 # You moved the cursor: say the new entry now, whatever was being read.
                 self.speech.say(text, interrupt=True)
@@ -462,6 +487,10 @@ class App:
             self.last_text = text
             self._page_time = now
             self.say(text)
+            after = getattr(self.game, "page_after", None)
+            extra = after(msg_id) if after and msg_id else None
+            if extra:
+                self.say(extra)
             dna = re.search(r"DNA SAMPLE was that of ([A-Z]+)", text)
             if dna:
                 self.note_dna(dna.group(1).capitalize())
@@ -948,6 +977,12 @@ class App:
                 corner = ("top left", "top right", "bottom left", "bottom right")
                 if 0 <= key[1] < 4:
                     label = "%s, %s" % (label, corner[key[1]])
+                me_now = self.game.choosing_mon()
+                if not first and me_now and me_now["addr"] != getattr(self, "_said_chooser", None):
+                    # Back to the one before (B): say whose choices these are now.
+                    label = "%s, %d of %d HP: %s" % (me_now["nickname"] or me_now["species"],
+                                                    me_now["hp"], me_now["max_hp"], label)
+                    self._said_chooser = me_now["addr"]
                 if first:
                     # Whose turn it is to choose: in a double battle the second of yours
                     # chooses right after the first, with no battle text in between.
@@ -962,6 +997,7 @@ class App:
                     self._command_at = now
                     me = self.game.choosing_mon()
                     if me:
+                        self._said_chooser = me["addr"]
                         label = "%s, %d of %d HP: %s" % (me["nickname"] or me["species"],
                                                         me["hp"], me["max_hp"], label)
             if label and (w["menu"] == PAUSE_MENU or w["menu"] in PAUSE_MENUS) and self.scene_going():
@@ -1015,7 +1051,10 @@ class App:
                 if not first:
                     self.say(label, interrupt="user")     # scrolling: straight away
                 elif w["menu"] in BATTLE_CHOICE_MENUS:
-                    self.say(label, interrupt=True)
+                    # "What will X do?" coming up after the turn's messages waits for them to
+                    # be read; opening the moves or targets yourself is said at once.
+                    after_text = time.monotonic() - getattr(self, "_battle_line_at", -99) < 6.0
+                    self.say(label, interrupt=not (after_text and w["menu"] == BATTLE_MENU))
                 elif self.question_showing(w["menu"]):
                     self.say(label, interrupt=False)     # after the question is read
                 else:
@@ -1107,7 +1146,10 @@ class App:
                 old[1], old[2] = hp, now
             elif hp != spoken and now - since > 0.6:
                 old[0] = hp
-                if hp == 0:
+                if hp == 0 or spoken == 0:
+                    # Fainted (the game says so); or back from 0: a new one of the same kind
+                    # sent out in its place, which the game's "sent out" line says (this
+                    # would cut it off).
                     continue
                 who = "Your" if mon["side"] == 0 else "Foe"
                 name = mon["nickname"] or mon["species"]
@@ -1177,8 +1219,9 @@ class App:
                       if all(math.hypot(p[0] - e[0], p[2] - e[2]) > 40 for e in exits)]
         for kind, label, pos, spots in things:
             # (a battle spot has to be stood right on)
-            found.append((kind, label, pos, 2 if kind == "spot" else None, spots))
-        found += [("someone", p[3], p, 16, None) for p in safely(g.people)]
+            found.append((kind, label, pos, 2 if kind in ("spot", "plate") else None, spots))
+        talk_from = getattr(g, "talk_spots", lambda p: None)
+        found += [("someone", p[3], p, 16, talk_from(p)) for p in safely(g.people)]
         # Up on a roof or down below a drop, with no way there from where you stand.
         for i, t in enumerate(found):
             if t[1] is None:
@@ -1196,7 +1239,9 @@ class App:
                 note = None
             if note:
                 found[i] = (t[0], "%s, %s" % (t[1], note)) + t[2:]
-        found.sort(key=lambda t: math.hypot(t[2][0] - hero[0], t[2][2] - hero[2]))
+        # Nearest first, with what can't be walked to from here after all the rest.
+        found.sort(key=lambda t: ((t[1] or "").endswith(", out of reach from here"),
+                                  math.hypot(t[2][0] - hero[0], t[2][2] - hero[2])))
         # An area often has several trigger spots for the same way out (each edge of an open
         # area that leads to the world map, say): list each way out once, at its nearest spot.
         # A door's spots are only one way if they are close together: stairs at the far end of
@@ -1396,6 +1441,40 @@ class App:
         if self._highlight is None:
             self.speech.say("Nothing picked. Hold the left bumper and use the D-pad first.", interrupt=True)
             return
+        sign = self.game.active_window_id()
+        if sign in HUD_WINDOWS:
+            # (a sign that holds you still: walking would do nothing)
+            self.speech.say(self.game.hud_words(sign) or "Press A first.", interrupt=True)
+            return
+        if profile.XD and self.start_ride(self._highlight):
+            return
+        if profile.XD and self.start_crane(self._highlight):
+            return
+        if profile.XD and not getattr(self, "_skip_puzzle", False) and self.start_puzzle(self._highlight):
+            return
+        first_note = ""
+        if profile.XD and hasattr(self.game, "block_first") and \
+                (self._highlight[4] if len(self._highlight) > 4 else "") != "plate":
+            # Something the lava cuts off (Citadark Isle): push the white block that cools
+            # the way first, then go on to it.
+            try:
+                first = self.game.block_first(self._highlight[1])
+            except Exception:
+                logging.exception("block first")
+                first = None
+            plate = None
+            if first:
+                plate = next((t for t in self.targets() if len(t) > 4 and t[4] == "plate"
+                              and abs(t[1][0] - first[0]) < 3 and abs(t[1][2] - first[1]) < 3), None)
+            if plate:
+                self._then = [self._highlight, None]
+                self._highlight = plate
+                first_note = ("The lava is in the way. First pushing a white block into it to "
+                              "cool a path, then on to %s. " % self._then[0][0].split(",")[0])
+            else:
+                self._then = None
+        else:
+            self._then = None
         if any(", on a %s level" % w in (self._highlight[0] or "") for w in ("higher", "lower", "separate")):
             way = self.passage_towards(self._highlight)
             if way is not None:
@@ -1405,6 +1484,18 @@ class App:
                 # A way out down (or up) a flight of stairs the map can't follow (the shop's
                 # stairs down to the first floor): head for it all the same.
                 prefix = ""
+            elif hasattr(self.game, "way_round") and self.game.way_round(self._highlight[0]):
+                # A part of the area reached through the next one (Citadark Isle's lava cave):
+                # say the way, and head for its first door.
+                first, words = self.game.way_round(self._highlight[0])
+                door = next((t for t in self.targets() if (t[0] or "").startswith(first)
+                             and "out of reach" not in (t[0] or "")), None)
+                if door is None:
+                    self.speech.say("Can't walk there from here. To get to it, %s." % words,
+                                    interrupt=True)
+                    return
+                self._highlight = door
+                prefix = "Can't walk straight there: %s. First, " % words
             else:
                 self.speech.say("That's on another level, and there's no way there from here. "
                                 "Look for stairs or a door that leads up or down.", interrupt=True)
@@ -1414,6 +1505,21 @@ class App:
         if (self._highlight[0] or "").endswith(", behind a locked door"):
             self.speech.say("Can't get there yet: the way to it is through a locked door.", interrupt=True)
             return
+        if (self._highlight[0] or "").endswith(", out of reach from here") and \
+                hasattr(self.game, "way_round"):
+            # Known to be reached round by another door (the Snagem Hideout's treasure box):
+            # say the way, and head for its first door.
+            way = self.game.way_round(self._highlight[0])
+            if way:
+                first, words = way
+                door = next((t for t in self.targets() if (t[0] or "").startswith(first)
+                             and "out of reach" not in (t[0] or "")), None)
+                if door is None:
+                    self.speech.say("Can't walk there from here. To get to it, %s." % words,
+                                    interrupt=True)
+                    return
+                self._highlight = door
+                prefix = "Can't walk straight there: %s. First, " % words
         # One of several ways out to the same place (a town's exits to the world map) that
         # can't be reached from here, behind a wall: take another of them that can be.
         hero = self.game.hero()
@@ -1469,13 +1575,327 @@ class App:
         self._target = self._highlight
         self._beacon_done = None
         self._path_for = None
+        # Some Pokémon run off if you run up to them (Bonsly on the S.S. Libra): creep up.
+        self.walker.sneak = (self._target[4] if len(self._target) > 4 else "") == "someone" \
+            and (self._target[0] or "").split(",")[0].strip().lower() in SNEAK_UP_ON
         self.walker.walking = True
         self._auto_bumps = []
         self._aw = {"pos": None, "since": time.monotonic(), "stuck": 0, "best": None,
-                    "side": None, "start": time.monotonic()}
-        self.speech.say(prefix + "Walking to " + self.describe_target(self._target), interrupt=True)
+                    "side": None, "start": time.monotonic(), "best_t": time.monotonic(),
+                    "faces": []}
+        first_note = getattr(self, "_done_note", "") + first_note
+        self._done_note = ""
+        self.speech.say(first_note + prefix + "Walking to " + self.describe_target(self._target),
+                        interrupt=True)
+
+    def start_ride(self, target):
+        """Something on another ledge, with moving platforms between (see platforms.py): ride
+        them there. False if no platforms are needed."""
+        from . import platforms
+        hero = self.game.hero()
+        if not hero or not target or (len(target) > 4 and target[4] == "someone"
+                                       and (target[0] or "").startswith("moving platform")):
+            return False
+        try:
+            steps = platforms.plan_for(self.room, hero, target[1])
+        except Exception:
+            logging.exception("platform plan")
+            steps = None
+        if not steps:
+            return False
+        if isinstance(steps, tuple) and steps[0] == "door":
+            # Out through a door and back in by another (the cave floor in two parts):
+            # walk to the door, and carry on when back.
+            _, (dx, dz), via_room, via_pos, words = steps
+            door = min((t for t in self.targets() if len(t) > 4 and t[4] == "door"),
+                       key=lambda t: math.hypot(t[1][0] - dx, t[1][2] - dz), default=None)
+            if door is None or math.hypot(door[1][0] - dx, door[1][2] - dz) > 25:
+                return False
+            self._ride_resume = {"room": self.room, "pos": tuple(target[1]), "kind": target[4],
+                                 "label": target[0], "via": via_room, "via_pos": via_pos,
+                                 "at": None}
+            self._highlight = door
+            self._skip_puzzle = True
+            try:
+                self.start_auto_walk()
+            finally:
+                self._skip_puzzle = False
+            self.speech.say(words, interrupt=False)
+            return True
+        run = platforms.PlatformRun(self, self.room, steps)
+        self._puzzle = run
+        self._puzzle_target = target
+        self._target = None
+        self.beacon.quiet()
+        self.space.quiet()
+        self.speech.say("Riding the moving platforms to %s. Walking to the platform first. "
+                        "Press any button to stop." % (target[0] or "").split(",")[0], interrupt=True)
+        return True
+
+    def crane_hooks(self):
+        """Where each crane's hook is on the fifth floor (see cranes.py): as they hang when
+        you come in, then moved with each ride (and corrected when one isn't there)."""
+        from . import cranes
+        hooks = getattr(self, "_crane_hooks", None)
+        if hooks is None or hooks.get("_room_visit") != getattr(self, "_room_visit", 0):
+            hooks = dict(cranes.START)
+            hooks["_room_visit"] = getattr(self, "_room_visit", 0)
+            self._crane_hooks = hooks
+        return hooks
+
+    def start_crane(self, target):
+        """Something on another walkway platform of the fifth floor: ride the cranes there.
+        False if no cranes are needed."""
+        from . import cranes
+        if self.room != cranes.AREA or not target:
+            return False
+        hero = self.game.hero()
+        if not hero:
+            return False
+        pos = target[1]
+        try:
+            goal = cranes.platform_of(self.game, pos[0], pos[2])
+            here = cranes.platform_of(self.game, hero[0], hero[2])
+        except Exception:
+            logging.exception("crane plan")
+            return False
+        if goal is None or here is None or goal == here:
+            return False
+        if cranes.plan(here, goal, self.crane_hooks()) is None and goal in cranes.DROPS:
+            # Only reached from the sixth floor, through a panel that drops you onto it: up
+            # there (by crane to the lift), onto the panel, and back down here to it.
+            door = next((t for t in self.targets() if len(t) > 4 and t[4] == "door"
+                         and (t[0] or "").startswith("way up to fortress sixth floor")), None)
+            if door is None:
+                return False
+            self._ride_resume = {"room": self.room, "pos": tuple(pos), "kind": target[4],
+                                 "label": target[0], "via": cranes.UPSTAIRS,
+                                 "via_pos": cranes.DROPS[goal], "at": None}
+            self.speech.say("%s is only reached from the sixth floor, by a light blue panel "
+                            "that drops you onto it. Going up there first." % cranes.PLATFORMS[goal][0].capitalize(),
+                            interrupt=True)
+            self._highlight = door
+            self.start_auto_walk()
+            return True
+        run = cranes.CraneRun(self, self.room, goal, target)
+        self._puzzle = run
+        self._puzzle_target = target
+        self._target = None
+        self.beacon.quiet()
+        self.space.quiet()
+        self.speech.say("Riding the cranes to %s. Press any button to stop."
+                        % (target[0] or "").split(",")[0], interrupt=True)
+        return True
+
+    def watch_scene_hold(self):
+        """Auto walk let go because the game seemed to take hold of you for a scene. If
+        nobody talks and no battle starts within a few seconds, it wasn't a scene: say that
+        auto walk stopped, so you aren't left wondering."""
+        hold = getattr(self, "_scene_hold", None)
+        if hold is None:
+            return
+        t, at, room = hold
+        g = self.game
+        hero = g.hero()
+        if (g.active_window_id() != 0 or g.in_battle() or self._scene is not None
+                or self.walker.walking or self.room != room
+                or (hero and math.hypot(hero[0] - at[0], hero[2] - at[1]) > 3.0)):
+            self._scene_hold = None     # (talking, a battle, walking again, or moved: fine)
+            return
+        if time.monotonic() - t > 12.0:     # (someone can take ten seconds to walk up)
+            self._scene_hold = None
+            self.speech.say("Auto walk stopped. Something is in the way.", interrupt=True)
+
+    def watch_ride_resume(self):
+        """After going out of an area on the way to something (see start_ride): once in the
+        area between, walk to the door back; once back, on to the thing."""
+        res = getattr(self, "_ride_resume", None)
+        if not res or self.walker.walking or getattr(self, "_puzzle", None) is not None:
+            return
+        now = time.monotonic()
+        if self.room not in (res["room"], res["via"]):
+            self._ride_resume = None
+            return
+        if res.get("left") is None:
+            if self.room == res["room"]:
+                return                     # (not gone out yet)
+            res["left"] = True
+        if res["at"] is None or res["at"][0] != self.room:
+            res["at"] = (self.room, now)   # (wait a moment: the things here are being found)
+            return
+        wait = 3.5 if self.room == res["via"] else 1.5   # (out of the lift first)
+        if now - res["at"][1] < wait or self.game.active_window_id() != 0:
+            return
+        if self.room == res["via"]:
+            vx, vz = res["via_pos"]
+            door = min((t for t in self.targets() if len(t) > 4 and t[4] in ("door", "plate")),
+                       key=lambda t: math.hypot(t[1][0] - vx, t[1][2] - vz), default=None)
+            if door is None or math.hypot(door[1][0] - vx, door[1][2] - vz) > 25 or res.get("via_done"):
+                self._ride_resume = None
+                return
+            self._highlight = door
+            self.start_auto_walk()
+            if self._target is None and getattr(self, "_puzzle", None) is None:
+                # (no way found yet: just out of the lift, say; try again in a moment)
+                res["tries"] = res.get("tries", 0) + 1
+                res["at"] = (self.room, now)
+                if res["tries"] > 4:
+                    self._ride_resume = None
+                return
+            res["via_done"] = True
+            res["at"] = None
+            return
+        # back in the area: on to the thing
+        self._ride_resume = None
+        px, pz = res["pos"][0], res["pos"][2]
+        want = min((t for t in self.targets() if len(t) > 4 and t[4] == res["kind"]),
+                   key=lambda t: math.hypot(t[1][0] - px, t[1][2] - pz), default=None)
+        if want is None or math.hypot(want[1][0] - px, want[1][2] - pz) > 6:
+            return
+        self._highlight = want
+        self.start_auto_walk()
+
+    def start_puzzle(self, target):
+        """A door or item box with a crate puzzle in the way (see pushpuzzle.py): solve it and
+        walk there. False if there is no puzzle for it here."""
+        from . import pushpuzzle
+        label = target[0] if target else ""
+        puzzle = pushpuzzle.puzzle_for(self.room, label)
+        if self.room not in pushpuzzle.NO_SOLVER:
+            return self.solve_crates(target)
+        if puzzle is None:
+            return False
+        if puzzle.get("open_when_reachable") and not label.endswith(", out of reach from here"):
+            return False                  # (its doors are open already: plain auto walk)
+        run = pushpuzzle.Run(self, puzzle, self.room)
+        hero = self.game.hero()
+        if not hero:
+            return False
+        try:
+            crates = [(e[0], e[2]) for e in self.game._people_list() if e[4] == 4516]
+        except Exception:
+            crates = []
+        steps, why = run.plan(hero, crates)
+        if (steps is None and why is None) or steps == [("auto",)]:
+            return False                  # nothing in the way from here: plain auto walk
+        if steps is None:
+            self.speech.say(why, interrupt=True)
+            return True
+        run.steps = steps
+        self._puzzle = run
+        self._puzzle_target = target
+        self._target = None
+        self.beacon.quiet()
+        self.space.quiet()
+        if "route_steps" in puzzle:
+            self.speech.say("Walking to %s, over the crates. Press any button to stop."
+                            % label.split(",")[0], interrupt=True)
+        else:
+            self.speech.say("Solving the crate puzzle and walking to %s. Press any button to stop."
+                            % label.split(",")[0], interrupt=True)
+        return True
+
+    def solve_crates(self, target):
+        """Any room with crates (but the few written out in pushpuzzle.py): work out which
+        crates to push, and in which order, to walk to the target; then do it."""
+        from . import pushpuzzle
+        try:
+            crates = [(e[0], e[2]) for e in self.game._people_list() if e[4] == pushpuzzle.CRATE]
+        except Exception:
+            crates = []
+        hero = self.game.hero()
+        if not crates or not hero or not target:
+            return False
+        label, pos = target[0] or "", target[1]
+        near = target[2] if len(target) > 2 and isinstance(target[2], (int, float)) else 6.0
+        spots = target[3] if len(target) > 3 else None
+        goals = [(s[0], s[1]) for s in spots] if spots else []
+        reach = 3.0
+        if not goals:
+            goals = [(pos[0], pos[2] if len(pos) > 2 else pos[1])]
+            reach = 12.0 if (len(target) > 4 and target[4] in ("door", "exit")) else 8.0
+        if label.startswith("crate you can push"):
+            return False
+        try:
+            steps = pushpuzzle.solve(self.game, hero, crates, goals, near=reach)
+        except Exception:
+            logging.exception("crate solver")
+            return False
+        logging.info("crate solver for %s: %s", label, steps)
+        if not steps:
+            if steps is None and label.endswith(", out of reach from here"):
+                return False
+            if steps is None:
+                self.speech.say("The crates can't be pushed out of the way from this side. It may "
+                                "be reached by another staircase or door. If crates have been pushed "
+                                "about, go out of the area and back in to put them back.",
+                                interrupt=True)
+                return True
+            return False                  # nothing in the way: plain auto walk
+        run = pushpuzzle.Run(self, {"goals": [label], "solver": True}, self.room)
+        run.steps = steps
+        self._puzzle = run
+        self._puzzle_target = target
+        self._target = None
+        self.beacon.quiet()
+        self.space.quiet()
+        pushes = sum(1 for s in steps if s[0] == "push")
+        self.speech.say("Pushing %d crate%s out of the way, then walking to %s. Press any button "
+                        "to stop." % (pushes, "" if pushes == 1 else "s", label.split(",")[0]),
+                        interrupt=True)
+        return True
+
+    def stop_puzzle(self, words=None):
+        if words == "Stopped.":
+            self._ride_resume = None
+        if getattr(self, "_puzzle", None) is None:
+            return
+        self._puzzle = None
+        self.walker.release()
+        if words:
+            self.speech.say(words, interrupt=True)
+
+    def watch_puzzle(self):
+        run = getattr(self, "_puzzle", None)
+        if run is None:
+            return
+        if not game_really_in_front():
+            self.stop_puzzle("Stopped solving the crate puzzle: the game window is not in front.")
+            return
+        g = self.game
+        if g.active_window_id() != 0 or getattr(self, "_dialogue_ptrs", None):
+            self.walker.release()           # (a message: wait for it)
+            run.step_t = time.monotonic()
+            return
+        hero = g.hero()
+        if not hero:
+            return
+        try:
+            people = g._people_list()
+        except Exception:
+            people = []
+        crates = [(e[0], e[2]) for e in people if e[4] == 4516]
+        run.platforms = [(e[0], e[1], e[2]) for e in people if e[4] == 7992]
+        result = run.tick(hero, crates)
+        if result is None:
+            return
+        self._puzzle = None
+        self.walker.release()
+        if result == "auto":
+            # The crates are out of the way: auto walk the rest, round corners as usual.
+            self._highlight = self._puzzle_target
+            self._skip_puzzle = True
+            try:
+                self.start_auto_walk()
+            finally:
+                self._skip_puzzle = False
+            return
+        if result != "done":
+            self.speech.say(result, interrupt=True)
 
     def stop_auto_walk(self, words=None):
+        if words == "Stopped.":
+            self._ride_resume = None       # (stopped by you: don't carry on after a door)
         if not self.walker.walking:
             return
         self.walker.stop()
@@ -1499,12 +1919,33 @@ class App:
             aw["pos"], aw["since"] = pos, now
         if aw["best"] is None or left < aw["best"] - 10:
             aw["best"], aw["stuck"] = left, 0            # getting closer: start afresh
+            aw["best_t"], aw["faces"] = now, []
+        elif now - aw.get("best_t", now) > 20 and not (aw["side"] and now < aw["side"][1]):
+            # Twenty seconds without getting any closer (going back and forth beside
+            # something it can't get round): give up rather than keep trying for ever.
+            self.stop_auto_walk("Auto walk can't get any closer. Something is in the way.")
+            return
         up, right = self.screen_axes(hero)
         if aw["side"] and now < aw["side"][1]:
             self.walker.hold(WAYS[aw["side"][0]][1])    # stepping aside round something
             return
         if now - aw["since"] > 1.0:
             aw["stuck"] += 1
+            # The game taking hold of you for a scene (someone about to come up and talk)
+            # looks like being stuck, but you don't turn when the keys are pressed: the
+            # steps aside, a quarter turn one way then the other, leave you facing the same
+            # way. Then it's the scene, not a wall: let go and let it play.
+            aw["faces"].append(hero[3])
+            faces = aw["faces"][-3:]
+            if len(faces) == 3 and max(abs((f - faces[0] + math.pi) % (2 * math.pi) - math.pi)
+                                       for f in faces) < math.radians(8):
+                logging.info("auto walk: you don't turn when stepping aside: a scene has hold of you")
+                self.walker.stop()
+                self._beacon_done = self._target
+                self._ride_resume = None
+                self._auto_bumps = []
+                self._scene_hold = (now, pos, self.room)  # (if no scene comes after all, say so: below)
+                return
             if aw["stuck"] > 5:
                 # Someone standing right in the way (a Pokémon wandering at the top of the
                 # stairs, say): say who, as they may move off.
@@ -1649,6 +2090,16 @@ class App:
         item first; others: their own spots that can be reached, nearest you first. None
         when there is nothing better than the target's own spots."""
         kind = target[4] if len(target) > 4 else ""
+        if kind == "plate":
+            # (a panel you step onto: walk to beside it, then straight on)
+            g = self.game
+            pos = target[1]
+            try:
+                walk = g.walk_map((hero[0], hero[2]), hero[1], 3.0)
+                near = g.stand_spots(pos, reach=24.0, most=8, walk=walk) if walk else None
+            except Exception:
+                near = None
+            return near or None
         if kind not in ("treasure", "someone", "object"):
             return None
         now = time.monotonic()
@@ -1666,8 +2117,26 @@ class App:
                 own = sorted(((sp[0], sp[1]) for sp in spots or []),
                              key=lambda p: math.hypot(p[0] - hero[0], p[1] - hero[2]))
                 good = [p for p in own if g.can_walk(walk, p, pos[1] if len(pos) > 2 else None)]
+                side = getattr(g, "talk_side", lambda n: None)(name) if kind == "someone" else None
+                if side:
+                    good = [p for p in good
+                            if (p[0] - pos[0]) * side[0] + (p[1] - pos[2]) * side[1] > 4]
                 if kind == "treasure" or not good:
                     near = g.stand_spots(pos, walk=walk) or []
+                    if kind == "someone":
+                        # Someone behind a desk or counter: the places in front of it count,
+                        # a little further out (Krane at his desk), but not where someone
+                        # else stands, and nearest them first.
+                        others = [(p[0], p[2]) for p in g.people()
+                                  if math.hypot(p[0] - pos[0], p[2] - pos[2]) > 2]
+                        wide = g.stand_spots(pos, reach=28.0 if side else 20.0,
+                                             most=60 if side else 8, walk=walk) or []
+                        near = [p for p in near + [w for w in wide if w not in near]
+                                if all(math.hypot(p[0] - o[0], p[1] - o[1]) > 6 for o in others)]
+                        if side:
+                            # (someone who only talks to you from the shop side of a counter)
+                            near = [p for p in near
+                                    if (p[0] - pos[0]) * side[0] + (p[1] - pos[2]) * side[1] > 4]
                     if kind == "object" and spots:
                         # Something on a wall (a note, a door's sign) is only checked from
                         # in front of it, a little way out: not from right up against it
@@ -1718,14 +2187,22 @@ class App:
                   if kind != "someone" or math.hypot(p[0] - pos[0], p[2] - pos[2]) > 2]
         blocks = [(bx, bz, BUMP_RADIUS) for bx, bz in self._bumps.get(self.room, []) + self._auto_bumps
                   if math.hypot(bx - x, bz - z) > 10]
+        crates = []
+        if profile.XD:
+            # (crates you can push: walked round, not into, so they stay where they are)
+            try:
+                crates = [(e[0], e[2], 10.0) for e in g._people_list() if e[4] == 4516
+                          and math.hypot(e[0] - x, e[2] - z) > 8]
+            except Exception:
+                crates = []
         route = None
         # The whole way to the nearest place that can be reached; failing all of them,
         # as near as can be got to the nearest.
-        tries = [(goal, False, blocks) for goal in goals]
+        tries = [(goal, False, blocks + crates) for goal in goals]
         if blocks:
             # (something remembered in the way may have moved since: without them too)
-            tries += [(goal, False, []) for goal in goals]
-        for goal, partial, blocks in tries + [(goals[0], True, blocks)]:
+            tries += [(goal, False, crates) for goal in goals]
+        for goal, partial, blocks in tries + [(goals[0], True, blocks + crates)]:
             try:
                 route = g.route((hero[0], hero[2]), goal, people=people, blocks=blocks,
                                 own=door, partial=partial, start_y=hero[1],
@@ -1736,6 +2213,7 @@ class App:
             if route:
                 break
         if not route:
+            logging.debug("no way to %s (goals %s)", name, goals[:4])
             return after
         path = [tuple(p[:2]) for p in route]
         self.dump_nav(hero, path + after, door or (x, z), blocks)
@@ -1747,7 +2225,33 @@ class App:
         direction to go, higher when it is ahead of you."""
         g = self.game
         target = self._target
-        busy = g.active_window_id() != 0
+        # Someone talking (any text box up) counts the same as a menu: no walking, no beeps.
+        busy = g.active_window_id() != 0 or bool(getattr(self, "_dialogue_ptrs", None))
+        then = getattr(self, "_then", None)
+        if then and not busy and target is not None and len(target) > 4 and target[4] == "plate":
+            # Pushing a white block on the way to something past the lava: once it has gone
+            # in (the lava there cools), go on to the thing itself.
+            now = time.monotonic()
+            if then[1] is None or now - then[1] > 1.0:
+                then[1] = now
+                try:
+                    first = g.block_first(then[0][1])
+                except Exception:
+                    first = None
+                if first is None or abs(first[0] - target[1][0]) > 3 or abs(first[1] - target[1][2]) > 3:
+                    self._then = None
+                    if self.walker.walking:
+                        self.walker.stop()
+                    want = then[0]
+                    found = next((t for t in self.targets() if len(t) > 4 and t[4] == want[4]
+                                  and abs(t[1][0] - want[1][0]) < 3 and abs(t[1][2] - want[1][2]) < 3),
+                                 None)
+                    self._target = None
+                    if found:
+                        self._done_note = "The block fell in and the lava cooled. "
+                        self._highlight = found
+                        self.start_auto_walk()
+                    return
         if self.walker.walking and (target is None or target is self._beacon_done or busy):
             self.walker.stop()               # someone talking, a scene, a menu: stop walking
         if (target is None or target is self._beacon_done or self._list_open
@@ -1803,14 +2307,22 @@ class App:
             arrive = near or 12
             if self.walker.walking:
                 arrive = min(arrive, 10)      # close enough to talk to them or pick it up
+            side = getattr(g, "talk_side", lambda n: None)(name) \
+                if len(target) > 4 and target[4] == "someone" else None
+            if side and (hero[0] - pos[0]) * side[0] + (hero[2] - pos[2]) * side[1] < 4:
+                arrive = 0                    # behind their counter: go round to the front
         dist = math.hypot(gx - hero[0], gz - hero[2])
-        if len(pos) > 1 and abs(hero[1] - pos[1]) > 25:
-            # Right under or over it (a stairwell's top landing): not there yet.
+        if len(pos) > 1 and abs(hero[1] - pos[1]) > 25 and not (spots and not door):
+            # Right under or over it (a stairwell's top landing): not there yet. (Not for
+            # a big thing with places to stand at, like the Robo Kyogre, whose middle is
+            # high above the dock you stand on.)
             dist = max(dist, abs(hero[1] - pos[1]))
         kind = target[4] if len(target) > 4 else ""
         # Someone you can't walk right up to, such as the nurse behind the counter: as
         # close as the way goes and near enough to talk across it counts as there.
-        across = (kind in ("someone", "object") and dist < 22 and self._path_for is target
+        wide = kind == "someone" and getattr(g, "talk_side", lambda n: None)(name)
+        across = (kind in ("someone", "object") and dist < (28 if wide else 22)
+                  and self._path_for is target
                   and ", on a " not in (name or "")
                   and self._short_end is not None
                   and math.hypot(hero[0] - self._short_end[0], hero[2] - self._short_end[1]) < 5)
@@ -1831,6 +2343,11 @@ class App:
                 self.walker.stop()
             if (name or "").startswith("UFO"):
                 self.say("You're on the UFO. If it doesn't move, use a disk at the UFO controls first.")
+            elif self.scene_going():
+                pass                      # (it opened, and a scene goes on: the lift's ride)
+            elif (name or "").startswith("lift"):
+                self.say("You're at the lift. Wait a moment for it to move; if it doesn't, it isn't "
+                         "working yet.")
             else:
                 self.say("The door didn't open. It may be locked for now.")
             return
@@ -1850,7 +2367,13 @@ class App:
             if not walking:
                 self.say("At %s%s." % (name, ", across the counter. Face it and press A" if across else ""))
             elif kind in ("someone", "object", "treasure"):
-                self.auto_face(hero, pos)
+                face = pos
+                if kind == "object" and spots:
+                    # (a big thing, like a healing machine: face the side you stand at, as
+                    # the game checks straight ahead of you, not its middle)
+                    sp = min(spots, key=lambda s: math.hypot(s[0] - hero[0], s[1] - hero[2]))
+                    face = (sp[2], pos[1] if len(pos) > 1 else 0.0, sp[3])
+                self.auto_face(hero, face)
                 self.say("Here, across the counter. Press A." if across else "Here. Press A.")
             else:
                 self.say("Here.")
@@ -2013,7 +2536,7 @@ class App:
         g = self.game
         if self.walker.walking:
             return
-        if g.active_window_id() != 0:
+        if g.active_window_id() != 0 or getattr(self, "_dialogue_ptrs", None):
             self._walk = None
             return
         hero = g.hero()
@@ -2333,6 +2856,8 @@ class App:
         self._page_number = number
         if 30000 <= msg_id < 31000:
             self._battle_text_at = time.monotonic()    # the battle's own messages
+        if msg_id in SAVED_MSGS or msg_id in NOT_SCENE_MSGS:
+            self._scene_at = None        # saved already: warning again would only get in the way
         text = self.descriptions.for_page(msg_id, number)
         logging.debug("page msg %d page %d%s", msg_id, number, " described" if text else "")
         self._page_at = time.monotonic()      # (a battle's text: the next choice is a new turn)
@@ -2353,7 +2878,14 @@ class App:
         if room == MENU_ROOM:
             self._room_before_menu = prev
         self.room = room
+        self._room_visit = getattr(self, "_room_visit", 0) + 1
         logging.info("area %d (from %s)", room, prev)
+        if prev is not None and prev < 0x300 and room < 0x300:
+            try:
+                if self.game.unlock_way(prev, room):
+                    logging.info("a door noted as locked in area %s led here: open now", prev)
+            except Exception:
+                logging.exception("unlock_way")
         if room >= 0x300 and room != MENU_ROOM and not back:
             # (a movie, such as the opening, is an area of its own: its timed descriptions)
             self.descriptions.enter_room(room, time.monotonic())
@@ -2503,6 +3035,12 @@ class App:
         elif q != self._quantity:
             self._quantity = q
             self.say("%d, %d Poke dollars" % q)
+        snack = getattr(self.game, "snack_quantity", None)
+        sq = snack() if snack else None
+        before = getattr(self, "_snack_quantity", None)
+        self._snack_quantity = sq
+        if sq and before and sq[0] != before[0]:
+            self.say("%d of %d" % sq, interrupt="user")      # (the menu's own line says it first)
         p = self.game.pc_quantity()
         old = getattr(self, "_pc_quantity", None)
         self._pc_quantity = p
@@ -2655,7 +3193,7 @@ class App:
 
     def watch_port_quit(self):
         """The port's Quit pop-up, from the pause menu's QUIT."""
-        if not hasattr(self, "host") or profile.XD:
+        if not hasattr(self, "host"):
             return
         state = self.game.port_quit(self.host)
         last = getattr(self, "_quit_seen", None)
@@ -2679,6 +3217,31 @@ class App:
             else:
                 words = choice + "."
         self.speech.say(words, interrupt=True)
+
+    def watch_purify(self):
+        """XD's Purify Chamber hologram: which SET is on show and what is on it."""
+        if not profile.XD:
+            return
+        from . import xd as _xd
+        g = self.game
+        if g.room() != _xd.RELIVE_ROOM:
+            self._holo = None
+            return
+        if not g.relive_hologram_open() or g.active_window_id() not in (0, _xd.PC_STORAGE_MENU_XD):
+            self._holo_away = True
+            return
+        idx = g.relive_set_index()
+        if idx is None:
+            return
+        last = getattr(self, "_holo", None)
+        if last is None:
+            self.speech.say("Purify Chamber hologram. L and R, or left and right, choose a SET; A to edit "
+                            "or switch it, B to leave. " + g.relive_set_words(idx), interrupt=True)
+        elif last != idx or getattr(self, "_holo_away", False):
+            self.speech.say(g.relive_set_words(idx), interrupt=True)
+        self._holo = idx
+        self._holo_away = False
+        g._relive_last_set = idx
 
     def watch_save_picker(self):
         """The port's own save list at the title's New Game and Continue (host/saveslots.c):
@@ -2922,6 +3485,8 @@ class App:
             settled = not held & gpad.L3 and time.monotonic() - (getattr(self, "_aw", None) or {}).get("start", 0) > 0.7
             if pressed & ~(gpad.LB | gpad.L3) or (settled and math.hypot(lx, ly) > 16000):
                 self.stop_auto_walk("Stopped.")
+        if getattr(self, "_puzzle", None) is not None and (pressed or math.hypot(*self.pad.stick) > 16000):
+            self.stop_puzzle("Stopped.")
         if not (held or released):
             return
         title = foreground_title()
@@ -3139,6 +3704,7 @@ class App:
         self._safely(lambda: self.watch_pause_menu())
         self._safely(lambda: self.watch_port_settings())
         self._safely(lambda: self.watch_port_quit())
+        self._safely(lambda: self.watch_purify())
         self._safely(lambda: self.watch_save_picker())
         self._safely(lambda: self.watch_menus())
         self._safely(lambda: self.watch_name_entry())
@@ -3154,6 +3720,9 @@ class App:
         self._safely(lambda: self.watch_doors())
         self._safely(lambda: self.watch_beacon())
         self._safely(lambda: self.watch_walking())
+        self._safely(lambda: self.watch_puzzle())
+        self._safely(lambda: self.watch_ride_resume())
+        self._safely(lambda: self.watch_scene_hold())
         self._safely(self.watch_ride)
         self._safely(self.watch_lab_lock)
         self._safely(lambda: self.watch_capture())

@@ -12,7 +12,8 @@ from ctypes import wintypes
 
 user32 = ctypes.WinDLL("user32")
 
-SCANS = {"up": 0x11, "left": 0x1E, "down": 0x1F, "right": 0x20}   # W A S D
+SCANS = {"up": 0x11, "left": 0x1E, "down": 0x1F, "right": 0x20,   # W A S D
+         "walk": 0x1D}                                                # left Ctrl: half tilt, walking
 
 
 class KEYBDINPUT(ctypes.Structure):
@@ -45,8 +46,13 @@ class AutoWalker:
         self.walking = False
         self.way = None             # index into WAYS being held
         self.acc = 0.0              # share carried over between the two nearest ways
+        self.sneak = False          # walk (half tilt) rather than run: creeping up on a
+                                    # Pokémon that runs off when you run at it (Bonsly)
 
     def hold(self, keys):
+        keys = set(keys)
+        if keys and self.sneak:
+            keys.add("walk")
         for key in list(self.held):
             if key not in keys:
                 _send(key, True)
@@ -62,6 +68,7 @@ class AutoWalker:
 
     def stop(self):
         self.walking = False
+        self.sneak = False
         self.release()
 
     def steer(self, up_amount, right_amount):

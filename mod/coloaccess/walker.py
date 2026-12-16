@@ -33,6 +33,15 @@ def _send(name, up):
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
+def press_a():
+    """Tap the game's A button (the space bar on the keyboard)."""
+    for up in (False, True):
+        inp = INPUT(type=1)
+        inp.ki = KEYBDINPUT(0, 0x39, 0x0008 | (0x0002 if up else 0), 0, 0)
+        user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+        time.sleep(0.08)
+
+
 class Walker:
     ARRIVE = 9.0        # close enough, in world units (about one step)
     CORNER = 5.0        # how close to get to a turning point on the way
@@ -65,6 +74,9 @@ class Walker:
     def stop(self):
         self.goal = None
         self._hold(set())
+
+    def press_a(self):
+        press_a()
 
     def _hold(self, wanted):
         for key in list(self.held):

@@ -7,6 +7,7 @@ import json
 import math
 import logging
 import os
+import re
 import string
 import struct
 import time
@@ -134,6 +135,8 @@ def learn_thing(room, x, z, name):
 def learned_thing(room, x, z):
     for (r, lx, lz), name in LEARNED_THINGS.items():
         if r == room and abs(lx - x) <= 2 and abs(lz - z) <= 2:
+            if name == "bed" and profile.GAME == "xd":
+                return "bed, rest in it to heal your Pokémon"   # "It's a bed. Want to rest?"
             return name
     return None
 
@@ -188,13 +191,32 @@ except (OSError, ValueError, KeyError):
     OBJECT_BY_MESSAGE, OBJECT_BY_PLACE = {}, {}
 
 
+def _soft_caps(text):
+    """Words the game writes in capitals ("JUSTY's", "ELEVATOR KEY") written as names."""
+    import re
+    return re.sub(r"\b([A-Z][A-Z\u00c9\u00e9]{2,})\b", lambda m: m.group(1).capitalize(), text)
+
+
 def thing_name_from_text(text):
     """A short name for a thing from what the game says when you check it, or None:
     "There are some tips on Pokemon battles." gives "tips on Pokemon battles"."""
     import re
-    m = re.match(r"^\s*(?:there\s+(?:is|are|was|were)|there's|it's|it\s+is|this\s+is|that's)\s+"
-                 r"(?:a\s+|an\s+|some\s+|the\s+|lots\s+of\s+|many\s+)?([^.!?]+)", text, re.I)
+    m = re.match(r"^\s*(?:there\s+(?:is|are|was|were)|there's|it's|it\s+is|this\s+is|that's|"
+                 r"it\s+(?:appears|seems|looks)\s+to\s+be)\s+"
+                 r"(?:a\s+|an\s+|some\s+|the\s+|lots\s+of\s+|many\s+)?([^.!?,]+)", text, re.I)
     if not m:
+        # "The city's streets are displayed." -> screen showing the city's streets
+        shown = re.match(r"^\s*(?:the\s+)?([^.!?]+?)\s+(?:is|are)\s+(?:displayed|shown)\b", text, re.I)
+        if shown and len(shown.group(1).split()) <= 8:
+            return "screen showing the " + _soft_caps(shown.group(1).replace('"', ""))
+        # "JUSTY's winning-streak records are listed." -> list of Justy's winning-streak records
+        listed = re.match(r"^\s*(?:the\s+)?([^.!?]+?)\s+(?:is|are)\s+(?:listed|posted|written)\b", text, re.I)
+        if listed and len(listed.group(1).split()) <= 8:
+            return "list of " + _soft_caps(listed.group(1).replace('"', ""))
+        # "The ELEVATOR KEY is missing from its slot." -> slot for the Elevator Key
+        slot = re.match(r"^\s*(?:the\s+)?([^.!?]+?)\s+(?:is|are)\s+missing\s+from\s+its\s+(\w+)", text, re.I)
+        if slot and len(slot.group(1).split()) <= 5:
+            return "%s for the %s" % (slot.group(2), _soft_caps(slot.group(1)))
         return None
     words = m.group(1).replace('"', "").split()
     if words and words[0].lower() in ("lined", "filled", "stuffed", "packed", "crammed", "full",
@@ -202,14 +224,17 @@ def thing_name_from_text(text):
         # "It's lined with books on Pokemon." names what holds them.
         holder = "bookshelf" if "book" in text.lower() else "shelf"
         words = [holder] + words
-    if not words or len(words) > 10:
-        words = words[:10]
+    most = 16 if words[:1] == ["book"] or "titled" in words[:3] else 10   # (a title in full)
+    if not words or len(words) > most:
+        words = words[:most]
         while len(words) > 2 and words[-1].lower() in ("and", "of", "the", "a", "an", "to", "on", "in"):
             words.pop()
     while words and words[-1].lower() in ("here", "there"):
         words.pop()
-    words = [w.capitalize() if w.upper() == w and len(w) > 2 else w for w in words]
+    words = [w.capitalize() if w.upper() == w and len(w) > 4 else w for w in words]   # (ONBS stays)
     name = " ".join(words).strip(" ,;:")
+    if name and re.search(r"want to (?:rest|take a rest)", text, re.I):
+        name += ", rest in it to heal your Pokémon"      # "It's a bed. Want to rest?"
     return name or None
 
 # ---------------------------------------------------------------- addresses
@@ -261,6 +286,14 @@ BATTLE_SPOTS = {11: [(-12.0, 8.0, 0.0)]}     # Pre Gym: the left-hand side of th
 NAME_ONLY_ROOMS = {118, 227}
 # Places that matter to the story but have nothing the game marks there:
 # {room: [(kind, label, (x, y, z), [(stand x, stand z, face x, face z)])]}.
+# Plates you stand on, by the area's file name (XD's): [(x, z, name)], found as round raised
+# parts of the floor.
+PLATES = {
+    "M5_labo_1F": [(50.0, -125.0, "Purify Chamber plate, stand on it to work the Purify Chamber")],
+}
+# People only reached across a desk, by the area's file name: [((their x, z), (stand x, z))]
+# for whoever stands at that place.
+TALK_SPOTS = {}
 EXTRA_THINGS = {
     # Realgam Tower 2F: walking up to the right-hand lift (the one Nascour rode up) has Rui
     # see he's gone; only after that does the left-hand lift bring Gonzap down.
@@ -346,16 +379,16 @@ SPECIES_VAR = 0x8047AE90         # code 0x4E
 
 AREA_NAMES = {
     "S1": "Outskirt Stand", "M1": "Phenac City", "M2": "Pyrite Town",
-    "M3": "Agate Village", "M4": "The Under", "D1": "Shadow Pokemon Lab",
+    "M3": "Agate Village", "M4": "The Under", "D1": "Shadow Pokémon Lab",
     "D2": "Mt. Battle", "D3": "Snagem Hideout", "D4": "Realgam Tower",
     "D5": "Deep Colosseum", "D6": "Pyrite Cave", "S2": "Team Snagem Hideout",
     "S3": "Mayor's House", "T1": "Ancient Colosseum",
 }
 ROOM_WORDS = {
-    "out": "outside", "pc": "Pokemon Center", "shop": "shop", "house": "house",
+    "out": "outside", "pc": "Pokémon Center", "shop": "shop", "house": "house",
     "gym": "gym", "stadium": "stadium", "colo": "colosseum", "police": "police station",
     "hotel": "hotel", "uranai": "fortune teller", "guild": "guild",
-    "windmill": "windmill", "building": "building", "cave": "cave", "lab": "lab", "labo": "lab", "M4_houseA": "TV studio", "M4_enter": "lobby", "kanpo": "herb shop",
+    "windmill": "windmill", "building": "building", "cave": "cave", "lab": "lab", "labo": "lab", "M4_houseA": "TV studio", "S2_2": "", "M4_enter": "lobby", "kanpo": "herb shop",
     "hall": "hall", "room": "room", "rest": "rest area", "tower": "tower",
     "dome": "dome", "casino": "casino", "bf": "", "1F": "first floor",
     "2F": "second floor", "3F": "third floor", "4F": "fourth floor", "5F": "fifth floor", "B1": "basement", "B2": "second basement",
@@ -721,11 +754,15 @@ class PortPacks:
 def _effect_words(mult):
     if mult == 0:
         return "no effect"
+    if mult >= 4:
+        return "super effective, 4 times"
     if mult >= 2:
         return "super effective"
+    if mult <= 0.25:
+        return "not very effective, a quarter"
     if mult < 1:
         return "not very effective"
-    return None
+    return "normal effect"
 
 
 def _bars_words(bars):
@@ -2101,6 +2138,8 @@ class Game:
             words.append("%d of %d PP" % (pp, info["pp"]))
             if info["power"] > 1:
                 words.append("power %d" % info["power"])
+            elif info["power"] == 1:
+                words.append("power varies")
             if 0 < info["accuracy"] <= 100:
                 words.append("accuracy %d" % info["accuracy"])
         else:
@@ -2128,8 +2167,8 @@ class Game:
             # Shadow moves hit every Pokemon that isn't a Shadow Pokemon hard.
             return None if target.get("shadow") else "super effective"
         info = self.move_info(move)
-        if not info or info["power"] <= 1 or info["type"] >= len(TYPE_NAMES):
-            return None
+        if not info or info["power"] < 1 or info["type"] >= len(TYPE_NAMES):
+            return None                  # (power 1: it varies, like ELECTRO BALL; still a hit)
         hits = self.type_chart().get(TYPE_NAMES[info["type"]], {})
         mult = 1.0
         for t in self.species_types(target["species_id"]):
@@ -2144,13 +2183,16 @@ class Game:
             move, pp = mon["move_ids"][position]
             self.picked_move = move        # for the target box that comes next
             words = self.describe_move(move, pp)
-            # How it hits each foe out there (only where it isn't normal).
+            # How it hits each foe out there; foes it hits the same way are said together.
+            effects = {}
             for foe in self.battle_mons():
                 if foe["side"] != 1 or not foe["hp"]:
                     continue
                 effect = self.move_effect(move, foe)
                 if effect:
-                    words += ". %s on %s" % (effect.capitalize(), foe["nickname"] or foe["species"])
+                    effects.setdefault(effect, []).append(foe["nickname"] or foe["species"])
+            for effect, names in effects.items():
+                words += ". %s on %s" % (effect.capitalize(), " and ".join(names))
             return words
         return None
 
@@ -2161,8 +2203,12 @@ class Game:
         mine = [m for m in mons if m["side"] == 0]
         foes = [m for m in mons if m["side"] == 1]
         mon = None
-        if getattr(self, "target_mode", "move") == "item":
-            # Throwing a Poke Ball (or using another item on a foe): just the foes, in order.
+        others = [m for m in mine if (me is None or m["addr"] != me["addr"]) and m["hp"]]
+        if getattr(self, "target_mode", "move") == "item" or \
+                (not others and position < len(foes) and len(foes) == 2):
+            # Throwing a Poke Ball (or using another item on a foe), or a move with no partner
+            # of yours standing beside you: just the foes, in order (the game leaves out the
+            # partner's place, so the foes are the first two).
             if position < len(foes):
                 mon = foes[position]
                 position += 1            # for "one" and "two" below
@@ -2325,6 +2371,14 @@ class Game:
             x, y, z = struct.unpack(">fff", raw[0:12])
             out.append((x, y, z))
         return out
+
+    def talk_spots(self, person):
+        """Where to stand to talk to someone only reached across a desk: [(x, z)] or None."""
+        code = ROOMS.get(self.room(), "")
+        for (px, pz), stand in TALK_SPOTS.get(code, ()):
+            if math.hypot(person[0] - px, person[2] - pz) < 5:
+                return [stand]
+        return None
 
     def people(self):
         """Everyone standing in the room except you: [(x, y, z, description, index)].
@@ -2524,6 +2578,20 @@ class Game:
         """XD: a door's "check" spot whose doorway is listed already (as "door to lab")."""
         return False
 
+    def _on_a_doorway(self, x, y, z, points):
+        """A spot to check sitting right on a doorway that takes you somewhere (the Cipher
+        Key Lair roof's door to the office): it is the door, listed already."""
+        for (kind, region), tris in self.regions().items():
+            if kind != "walk" or (points.get((1, region)) or (None,))[0] not in DOOR_FNS:
+                continue
+            xs = [v for verts, _ in tris for v in verts[0::3]]
+            ys = [v for verts, _ in tris for v in verts[1::3]]
+            zs = [v for verts, _ in tris for v in verts[2::3]]
+            if math.hypot(sum(xs) / len(xs) - x, sum(zs) / len(zs) - z) < 4 and \
+                    abs(sum(ys) / len(ys) - y) < 6:
+                return True
+        return False
+
     def nav(self):
         """(NavGrid of the room's walls, [door and exit trigger lines])."""
         ccd = self._collision_file()
@@ -2534,6 +2602,7 @@ class Game:
         if cached and cached[0] == key:
             return cached[1]
         walls, triggers, floors = [], [], []
+        trigger_tris = []
         span_of = {}                        # id(wall line) -> (lowest, highest) of the wall
         auto = self._auto_door_boxes()
         if ccd:
@@ -2570,7 +2639,22 @@ class Game:
                         else:
                             region = struct.unpack(">H", data[t * 0x34 + 50:t * 0x34 + 52])[0]
                             triggers.append((region, gnav.wall_segment(v[:9])))
+                            trigger_tris.append((region, v[:9]))
         walls = drop_trigger_walls(walls, triggers, self._door_regions_safe())
+        try:
+            keep_out = self.keep_out_regions() if hasattr(self, "keep_out_regions") else ()
+        except Exception:
+            log.exception("keep-out areas")
+            keep_out = ()
+        for region, v in trigger_tris:
+            if region in keep_out:
+                # (an area that only turns you back, like the lava's edge: walled in)
+                pts = [(v[0], v[2]), (v[3], v[5]), (v[6], v[8])]
+                for i in range(3):
+                    a, b = pts[i], pts[(i + 1) % 3]
+                    seg = a + b
+                    span_of[id(seg)] = (-10000.0, 10000.0)
+                    walls.append(seg)
         spans = [span_of.get(id(w)) for w in walls]
         if any(sp is None for sp in spans):
             spans = None
@@ -2753,6 +2837,70 @@ class Game:
         if not here:
             return fallback
         return min((fy for fy, _ in here), key=lambda fy: abs(fy - y)) + 1.0
+
+    def _place_same_doors(self, here, out, grid):
+        """XD: things with the same name (the Cipher Lab's floors joined in several places, its
+        items lying about) get where they are in the area (north-west...), rather than only a
+        number; a door to another floor of the same building says if it goes up or down."""
+        reach = ", out of reach from here"
+        doors = [i for i, t in enumerate(out) if t[0] in ("door", "object", "treasure")]
+        base = {i: out[i][1][:-len(reach)] if out[i][1].endswith(reach) else out[i][1] for i in doors}
+        counts = {}
+        for i in doors:
+            counts[base[i]] = counts.get(base[i], 0) + 1
+        same = [i for i in doors if counts[base[i]] > 1]
+        here_floor = _floor_level(ROOMS.get(here))
+        if not doors or (not same and not here_floor):
+            return
+        if grid is not None:
+            x0, z0 = grid.x0 + 40, grid.z0 + 40
+            x1, z1 = grid.x0 + grid.w * gnav.CELL - 40, grid.z0 + grid.h * gnav.CELL - 40
+        else:
+            xs = [out[i][2][0] for i in doors]
+            zs = [out[i][2][2] for i in doors]
+            x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
+        dests = {}
+        for (k, r), (fn, d) in self.interaction_points(here).items():
+            if k == 1 and isinstance(d, int) and d not in dests.values():
+                dests[self.place_name(d)] = d
+        for i in doors:
+            kind, label, pos, spots = out[i]
+            text = base[i]
+            if kind == "door" and text.startswith("door to ") and here_floor:
+                # Up or down: by the floor in the name of the area it goes to.
+                name = text[len("door to "):]
+                dest = next((d for n, d in dests.items() if n.endswith(name)), None)
+                there = _floor_level(ROOMS.get(dest)) if dest is not None else None
+                if there and there[0] == here_floor[0] and there[1] != here_floor[1]:
+                    text = "way %s to %s" % ("up" if there[1] > here_floor[1] else "down", name)
+            if i in same:
+                fx = (pos[0] - x0) / max(x1 - x0, 1)
+                fz = (pos[2] - z0) / max(z1 - z0, 1)
+                col = 0 if fx < 1 / 3 else (2 if fx > 2 / 3 else 1)
+                row = 0 if fz < 1 / 3 else (2 if fz > 2 / 3 else 1)
+                text += ", " + _COMPASS[row][col]
+            if text != base[i]:
+                out[i] = (kind, text + (reach if label.endswith(reach) else ""), pos, spots)
+        # Still the same name (both in the middle, say): tell them apart by which is further
+        # west or north.
+        names = {}
+        for i in same:
+            t = out[i][1][:-len(reach)] if out[i][1].endswith(reach) else out[i][1]
+            names.setdefault(t, []).append(i)
+        for t, group in names.items():
+            if len(group) < 2:
+                continue
+            xs = [out[i][2][0] for i in group]
+            zs = [out[i][2][2] for i in group]
+            by_x = max(xs) - min(xs) >= max(zs) - min(zs)
+            group.sort(key=lambda i: out[i][2][0] if by_x else out[i][2][2])
+            words = (("west", "east") if by_x else ("north", "south")) if len(group) == 2 else None
+            head = t.rsplit(", ", 1)[0] if ", " in t else t
+            for n, i in enumerate(group):
+                kind, label, pos, spots = out[i]
+                word = words[n] if words else "%d" % (n + 1)
+                out[i] = (kind, "%s, %s" % (head, word) + (reach if label.endswith(reach) else ""),
+                          pos, spots)
 
     def _name_passages(self, here, out, passages):
         doors = [t for i, t in enumerate(out) if t[0] == "door" and i not in {j for j, _ in passages}]
@@ -3139,6 +3287,30 @@ class Game:
             pass
         return True
 
+    def unlock_way(self, came_from, here):
+        """You've just come through from came_from: any door there noted as locked that leads
+        here is open after all (the story opened it). True if one was."""
+        have = LOCKED.get(came_from)
+        if not have:
+            return False
+        try:
+            pts = self.interaction_points(came_from)
+        except Exception:
+            return False
+        gone = {r for r in have if (pts.get((1, r)) or (None, None))[1] == here}
+        if not gone:
+            return False
+        have -= gone
+        if not have:
+            LOCKED.pop(came_from, None)
+        self._nav = None
+        try:
+            with open(LOCKED_FILE, "w", encoding="utf-8") as fh:
+                json.dump({str(k): sorted(v) for k, v in LOCKED.items()}, fh)
+        except OSError:
+            pass
+        return True
+
     def interaction_points(self, room_id=None):
         """{(kind, region): (script function, first parameter)} for a room.
         Kind 1 happens when you walk in, 3 when you press A."""
@@ -3244,6 +3416,10 @@ class Game:
             out.append(("spot", "battle spot", spot, None))
         if not profile.XD:
             out.extend(EXTRA_THINGS.get(here, ()))
+        for x, z, label in PLATES.get(ROOMS.get(here, ""), ()):
+            # Places that do something when you stand on them, with nothing in the area's
+            # triggers to show it (the area's own script watches where you are).
+            out.append(("plate", label, (x, self._floor_near(x, z, 0.0, 0.0), z), None))
         inner = self.inner_door_regions()
         out.extend(self._inner_door_things(here, points))
         passages = []
@@ -3274,6 +3450,8 @@ class Game:
                     continue      # a door standing open (you walk right through it): nothing to check
                 if profile.XD and self.door_check_of_listed_door(region, points):
                     continue      # the same door is listed as a way in
+                if profile.XD and self._on_a_doorway(cx, cy, cz, points):
+                    continue      # what a doorway says when checked: the door itself is listed
                 label = self.object_name(here, region, points[(3, region)]) \
                     or learned_thing(here, cx, cz) or "object"
                 out.append(("object", label, (cx, cy, cz), spots))
@@ -3316,9 +3494,9 @@ class Game:
                     label = "lift %s to %s" % (LIFTS[(here, region)], name)
             first = len(out)
             if region in LOCKED.get(here, set()):
-                if profile.XD:
-                    continue          # only doors that take you somewhere are listed
-                label += ", locked"
+                # (XD: listed still, as the story can open it later, like the Cipher Key
+                # Lair's door to Gorigan's office; walking through it forgets the lock)
+                label += ", locked last time you tried" if profile.XD else ", locked"
             # One trigger can be in several places (a town's edges all lead
             # to the world map): one door for each place.
             for group in _clusters(tris, 30.0):
@@ -3350,9 +3528,13 @@ class Game:
             if passage is not None:
                 passages.extend((i, passage) for i in range(first, len(out)))
         self._name_passages(here, out, passages)
-        if profile.XD and LOCKED.get(here):
+        inner_ways = any(v and v[0] == PASSAGE_FN for v in points.values())
+        if profile.XD and (LOCKED.get(here) or not inner_ways):
             # A door you can only get to through a door noted as locked: say so, rather than
             # leading you to the locked door (Kaminko's upper basement, on the first visit).
+            # So too a floor in parts joined only through other floors (the Cipher Lab's): what
+            # can't be walked to from where you are is said to be out of reach. (Not where a
+            # lift or stairs inside the area joins its parts: those look the same.)
             try:
                 hero = self.hero()
                 walk = self.walk_map((hero[0], hero[2]), hero[1]) if hero else None
@@ -3360,14 +3542,29 @@ class Game:
                 walk = None
             if walk:
                 near = [(dx, dz) for dx in (0, -3, 3, -6, 6) for dz in (0, -3, 3, -6, 6)]
+                far = []
                 for i, (kind, label, pos, spots) in enumerate(out):
                     if kind not in ("door", "object"):
                         continue
                     places = [(sp[0], sp[1]) for sp in spots] if kind == "object" and spots \
                         else [(pos[0], pos[2])]
+                    if kind == "door" and len(pos) > 3:
+                        # (and where auto walk goes to: a little way out in front of it)
+                        a = math.radians(pos[3])
+                        places += [(pos[0] - math.sin(a) * d, pos[2] - math.cos(a) * d)
+                                   for d in (8, 16, 22, 28)]
+                    elif kind == "door":
+                        # (no facing known: a doorway up steps, as onto Phenac Stadium's field)
+                        places += [(pos[0] + dx * d, pos[2] + dz * d) for d in (10, 16)
+                                   for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
                     if not any(self.can_walk(walk, (px + dx, pz + dz))
                                for px, pz in places for dx, dz in near):
-                        # (a floor in parts joined by lifts looks the same: say only what is known)
+                        far.append(i)
+                doors = [i for i, t in enumerate(out) if t[0] == "door"]
+                # (if no door at all can be reached, the walk map is wrong here: say nothing)
+                if LOCKED.get(here) or any(i not in far for i in doors):
+                    for i in far:
+                        kind, label, pos, spots = out[i]
                         out[i] = (kind, label + ", out of reach from here", pos, spots)
         for i, (kind, label, pos, spots) in enumerate(out):
             if kind == "door":
@@ -3384,7 +3581,25 @@ class Game:
             out.append(("treasure", label, (x, y, z),
                         [(x + dx * 14, z + dz * 14, x, z)
                          for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]))
+        if profile.XD:
+            self._place_same_doors(here, out, grid)
         return out
+
+
+def _floor_level(code):
+    """(building, floor) from a room file's name: D1_labo_B3 is ("D1_labo", -3), M5_labo_2F
+    ("M5_labo", 2); None without a floor."""
+    parts = str(code or "").split("_")
+    for i, part in enumerate(parts):
+        m = re.match(r"^(\d)F$", part) or re.match(r"^B(\d)", part)
+        if m:
+            n = int(m.group(1))
+            return "_".join(parts[:i]), (n if part.endswith("F") else -n)
+    return None
+
+
+_COMPASS = [["north-west", "north", "north-east"], ["west", "middle", "east"],
+            ["south-west", "south", "south-east"]]
 
 
 def _passage_label(here, pos, entrance, doors):
